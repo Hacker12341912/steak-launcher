@@ -12,6 +12,11 @@
       steaksource: "https://cdn.jsdelivr.net/gh/Hacker12341912/steaksource@main/",
       offlinePack: "https://cdn.jsdelivr.net/gh/Hacker12341912/Offline-HTML-Games-Pack@master/"
     };
+    const GN_MATH = {
+      portalUrl: "https://gn-math.dev/",
+      // Replace * with a GN Math game ID if its individual catalog becomes available.
+      gameHostPattern: "https://*.gn.us-west-2.cloud-ip.cc/"
+    };
   </script>
   <style>
     :root {
@@ -76,6 +81,19 @@
     }
     .search:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(105, 190, 40, .16); }
     .status { color: var(--muted); font-size: .92rem; }
+    .portal-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0 15px;
+      border: 1px solid rgba(105, 190, 40, .5);
+      border-radius: 12px;
+      color: var(--text);
+      background: rgba(105, 190, 40, .12);
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .portal-link:hover { border-color: var(--green); background: rgba(105, 190, 40, .2); }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr));
@@ -163,6 +181,7 @@
     <div class="toolbar">
       <input id="search" class="search" type="search" placeholder="Search games…" aria-label="Search games">
       <span id="status" class="status" role="status" aria-live="polite">Loading games…</span>
+      <a id="gn-math-link" class="portal-link" target="_blank" rel="noopener noreferrer">Browse GN Math ↗</a>
     </div>
     <section id="games" class="grid" aria-label="Games"></section>
   </main>
@@ -170,47 +189,56 @@
   <footer class="shell">
     Games from <a href="https://github.com/Hacker12341912/steaksource">steaksource</a> and
     <a href="https://github.com/Hacker12341912/Offline-HTML-Games-Pack">Offline-HTML-Games-Pack</a>.
+    Open the <a id="gn-math-footer-link">GN Math library</a> for its full catalog.
     Game files are hosted by the configured static hosting roots.
   </footer>
 
   <script>
+    // Sources are ordered by preference; the first title wins when listings overlap.
     const SOURCES = [
-      {
-        id: "steaksource",
-        name: "Steaksource",
-        repo: "Hacker12341912/steaksource",
-        branch: "main",
-        host: GAME_HOSTS.steaksource,
-        gamePathPrefix: "",
-        excluded: new Set(["altsingle.html", "file-input.html", "file-input-minified.html"])
-      },
       {
         id: "offlinePack",
         name: "Offline Games Pack",
         repo: "Hacker12341912/Offline-HTML-Games-Pack",
         branch: "master",
         host: GAME_HOSTS.offlinePack,
-        gamePathPrefix: "offline/",
-        excluded: new Set(["other/single-file-OLD.html"])
+        gamePathPrefix: "offline/"
+      },
+      {
+        id: "steaksource",
+        name: "Steaksource",
+        repo: "Hacker12341912/steaksource",
+        branch: "main",
+        host: GAME_HOSTS.steaksource,
+        gamePathPrefix: ""
       }
     ];
 
     const grid = document.querySelector("#games");
     const status = document.querySelector("#status");
     const search = document.querySelector("#search");
+    document.querySelector("#gn-math-link").href = GN_MATH.portalUrl;
+    document.querySelector("#gn-math-footer-link").href = GN_MATH.portalUrl;
     let games = [];
 
-    function titleFromPath(path) {
-      return path.split("/").pop()
-        .replace(/\.html$/i, "")
+    function titleFromPath(path, sourceId) {
+      let filename = path.split("/").pop().replace(/\.html?$/i, "");
+      if (sourceId === "steaksource") filename = filename.replace(/^cl/i, "");
+      return filename
         .replace(/[_-]+/g, " ")
         .replace(/\s+/g, " ")
         .trim()
         .replace(/\b[a-z]/g, letter => letter.toUpperCase());
     }
 
-    function slugFromPath(path) {
-      return path.split("/").pop().replace(/\.html$/i, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    function normalizedTitle(title) {
+      return title.toLowerCase().replace(/\s+/g, "");
+    }
+
+    function isLauncherPath(path) {
+      const filename = path.split("/").pop();
+      return /^(?:altsingle|single[-_ ]?file(?:[-_ ].*)?)\.html?$/i.test(filename) ||
+        /^file-input(?:-minified)?\.html?$/i.test(filename);
     }
 
     function gameUrl(source, path) {
@@ -228,26 +256,19 @@
       return tree.tree
         .filter(item => item.type === "blob" && /\.html?$/i.test(item.path))
         .filter(item => item.path.startsWith(source.gamePathPrefix))
-        .filter(item => !source.excluded.has(item.path))
+        .filter(item => !isLauncherPath(item.path))
         .map(item => ({
-          title: titleFromPath(item.path),
+          title: titleFromPath(item.path, source.id),
           path: item.path,
-          source,
-          slug: slugFromPath(item.path)
+          source
         }));
     }
 
     function uniqueGames(groups) {
-      const offlineGames = groups.find(group => group[0]?.source.id === "offlinePack") || [];
-      const offlineTitles = new Map(offlineGames.map(game => [game.slug, game.title]));
       const seen = new Set();
       const result = [];
       for (const game of groups.flat()) {
-        // steaksource uses a "cl" prefix on some filenames; match those to the pack's plain names.
-        const aliasedSlug = game.source.id === "steaksource" && game.slug.startsWith("cl") ?
-          game.slug.slice(2) : "";
-        const key = aliasedSlug && offlineTitles.has(aliasedSlug) ? aliasedSlug : game.slug;
-        if (key === aliasedSlug && offlineTitles.has(aliasedSlug)) game.title = offlineTitles.get(aliasedSlug);
+        const key = normalizedTitle(game.title);
         if (!key || seen.has(key)) continue;
         seen.add(key);
         result.push(game);
@@ -258,6 +279,7 @@
     function render() {
       const query = search.value.trim().toLowerCase();
       const visible = games.filter(game => game.title.toLowerCase().includes(query));
+      status.textContent = `${visible.length.toLocaleString()} of ${games.length.toLocaleString()} games`;
       grid.replaceChildren();
       if (!visible.length) {
         const message = document.createElement("p");
@@ -298,22 +320,21 @@
         article.append(link);
         grid.append(article);
       }
-      status.textContent = `${visible.length.toLocaleString()} of ${games.length.toLocaleString()} games`;
     }
 
     async function start() {
-      try {
-        const groups = await Promise.all(SOURCES.map(loadSource));
-        games = uniqueGames(groups);
-        render();
-      } catch (error) {
-        console.error(error);
-        status.textContent = "Could not load the game list.";
-        grid.replaceChildren();
-        const message = document.createElement("p");
-        message.className = "empty";
-        message.textContent = `${error.message}. Check your connection or GitHub API access and reload.`;
-        grid.append(message);
+      const results = await Promise.allSettled(SOURCES.map(loadSource));
+      const failures = [];
+      const groups = results.map((result, index) => {
+        if (result.status === "fulfilled") return result.value;
+        console.error(result.reason);
+        failures.push(SOURCES[index].name);
+        return [];
+      });
+      games = uniqueGames(groups);
+      render();
+      if (failures.length) {
+        status.textContent += ` · Could not load ${failures.join(", ")}`;
       }
     }
 
