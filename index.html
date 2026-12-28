@@ -13,8 +13,6 @@
       offlinePack: "https://cdn.jsdelivr.net/gh/Hacker12341912/Offline-HTML-Games-Pack@master/"
     };
     const GN_MATH = {
-      portalUrl: "https://gn-math.dev/",
-      // Replace * with a GN Math game ID if its individual catalog becomes available.
       gameHostPattern: "https://*.gn.us-west-2.cloud-ip.cc/"
     };
   </script>
@@ -90,8 +88,10 @@
       border-radius: 12px;
       color: var(--text);
       background: rgba(105, 190, 40, .12);
-      font-weight: 700;
       text-decoration: none;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
     }
     .portal-link:hover { border-color: var(--green); background: rgba(105, 190, 40, .2); }
     .grid {
@@ -112,7 +112,18 @@
       border-color: rgba(105, 190, 40, .7);
       box-shadow: 0 12px 28px rgba(0, 0, 0, .24);
     }
-    .game-link { display: block; height: 100%; color: inherit; text-decoration: none; }
+    .game-link {
+      display: block;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      color: inherit;
+      background: transparent;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
     .cover {
       position: relative;
       display: grid;
@@ -141,9 +152,9 @@
       letter-spacing: -.08em;
       text-shadow: 0 5px 22px rgba(0, 0, 0, .3);
     }
-    .card-info { min-height: 94px; padding: 13px 14px 15px; }
-    .game-title { margin: 0 0 9px; font-size: 1rem; line-height: 1.35; }
-    .source-label { color: var(--silver); font-size: .75rem; }
+    .card-info { display: block; min-height: 94px; padding: 13px 14px 15px; }
+    .game-title { display: block; margin: 0 0 9px; font-size: 1rem; line-height: 1.35; }
+    .source-label { display: block; color: var(--silver); font-size: .75rem; }
     .empty {
       grid-column: 1 / -1;
       padding: 38px 20px;
@@ -152,14 +163,60 @@
       color: var(--muted);
       text-align: center;
     }
+    .player-view {
+      position: fixed;
+      z-index: 10;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      background: #000;
+    }
+    [hidden] { display: none !important; }
+    .player-bar {
+      display: grid;
+      grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr) minmax(120px, 1fr);
+      align-items: center;
+      gap: 12px;
+      min-height: 58px;
+      padding: 7px 14px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(90deg, #00152b, #092d4a);
+    }
+    .player-button {
+      min-height: 40px;
+      padding: 0 13px;
+      border: 1px solid rgba(105, 190, 40, .5);
+      border-radius: 10px;
+      color: var(--text);
+      background: rgba(105, 190, 40, .12);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .player-button:hover { border-color: var(--green); background: rgba(105, 190, 40, .2); }
+    #playing-title {
+      overflow: hidden;
+      color: var(--text);
+      font-weight: 700;
+      text-align: center;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .player-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+    #player-message { color: var(--muted); font-size: .8rem; text-align: right; }
+    .game-frame { width: 100%; flex: 1; min-height: 0; border: 0; background: #000; }
     footer { padding: 20px 0 30px; border-top: 1px solid var(--line); color: var(--muted); font-size: .82rem; }
     footer a { color: var(--green); }
+    .game-frame:fullscreen { width: 100vw; height: 100vh; background: #000; }
     @media (max-width: 600px) {
       .shell { width: min(100% - 28px, 1280px); }
       header { padding-top: 30px; }
       .brand-mark { width: 46px; height: 46px; border-radius: 13px; }
       .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
       .card-info { min-height: 88px; padding: 11px; }
+      .player-bar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 7px; padding-inline: 8px; }
+      .player-button { padding-inline: 9px; }
+      #player-message { display: none; }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
@@ -167,31 +224,44 @@
   </style>
 </head>
 <body>
-  <header class="shell">
-    <div class="brand">
-      <div class="brand-mark" aria-hidden="true">SN</div>
-      <div>
-        <h1>Steak Networks Launcher</h1>
-        <p class="subtitle">Pick a game and get straight to playing.</p>
+  <div id="launcher-view">
+    <header class="shell">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">SN</div>
+        <div>
+          <h1>Steak Networks Launcher</h1>
+          <p class="subtitle">Pick a game and get straight to playing.</p>
+        </div>
+      </div>
+    </header>
+
+    <main class="shell">
+      <div class="toolbar">
+        <input id="search" class="search" type="search" placeholder="Search games…" aria-label="Search games">
+        <span id="status" class="status" role="status" aria-live="polite">Loading games…</span>
+        <button id="gn-math-link" class="portal-link" type="button">Play GN Math</button>
+      </div>
+      <section id="games" class="grid" aria-label="Games"></section>
+    </main>
+
+    <footer class="shell">
+      Games from <a href="https://github.com/Hacker12341912/steaksource">steaksource</a> and
+      <a href="https://github.com/Hacker12341912/Offline-HTML-Games-Pack">Offline-HTML-Games-Pack</a>.
+      Game files are hosted by the configured static hosting roots. GN Math opens in the in-page player.
+    </footer>
+  </div>
+
+  <section id="player-view" class="player-view" aria-label="Game player" hidden>
+    <div class="player-bar">
+      <button id="back-button" class="player-button" type="button" aria-label="Back to games">← Back</button>
+      <span id="playing-title"></span>
+      <div class="player-actions">
+        <span id="player-message" role="status" aria-live="polite"></span>
+        <button id="fullscreen-button" class="player-button" type="button">⛶ Fullscreen</button>
       </div>
     </div>
-  </header>
-
-  <main class="shell">
-    <div class="toolbar">
-      <input id="search" class="search" type="search" placeholder="Search games…" aria-label="Search games">
-      <span id="status" class="status" role="status" aria-live="polite">Loading games…</span>
-      <a id="gn-math-link" class="portal-link" target="_blank" rel="noopener noreferrer">Browse GN Math ↗</a>
-    </div>
-    <section id="games" class="grid" aria-label="Games"></section>
-  </main>
-
-  <footer class="shell">
-    Games from <a href="https://github.com/Hacker12341912/steaksource">steaksource</a> and
-    <a href="https://github.com/Hacker12341912/Offline-HTML-Games-Pack">Offline-HTML-Games-Pack</a>.
-    Open the <a id="gn-math-footer-link">GN Math library</a> for its full catalog.
-    Game files are hosted by the configured static hosting roots.
-  </footer>
+    <iframe id="game-frame" class="game-frame" title="Game" allow="autoplay; fullscreen; gamepad" allowfullscreen></iframe>
+  </section>
 
   <script>
     // Sources are ordered by preference; the first title wins when listings overlap.
@@ -217,8 +287,12 @@
     const grid = document.querySelector("#games");
     const status = document.querySelector("#status");
     const search = document.querySelector("#search");
-    document.querySelector("#gn-math-link").href = GN_MATH.portalUrl;
-    document.querySelector("#gn-math-footer-link").href = GN_MATH.portalUrl;
+    const launcherView = document.querySelector("#launcher-view");
+    const playerView = document.querySelector("#player-view");
+    const gameFrame = document.querySelector("#game-frame");
+    const playingTitle = document.querySelector("#playing-title");
+    const playerMessage = document.querySelector("#player-message");
+    const fullscreenButton = document.querySelector("#fullscreen-button");
     let games = [];
 
     function titleFromPath(path, sourceId) {
@@ -243,6 +317,58 @@
 
     function gameUrl(source, path) {
       return source.host.replace(/\/+$/, "") + "/" + path.split("/").map(encodeURIComponent).join("/");
+    }
+
+    function randomGnMathUrl() {
+      if (!GN_MATH.gameHostPattern.includes("*")) {
+        throw new Error("The GN Math host pattern must contain * for its randomized subdomain.");
+      }
+      if (!globalThis.crypto?.getRandomValues) {
+        throw new Error("Secure random generation is unavailable in this browser.");
+      }
+      const alphabet = "abcdefghijklmnopqrstuvwxyz234567";
+      const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+      const subdomain = Array.from(bytes, byte => alphabet[byte & 31]).join("");
+      return GN_MATH.gameHostPattern.replace("*", subdomain);
+    }
+
+    function openGame(url, title) {
+      playingTitle.textContent = title;
+      playerMessage.textContent = "";
+      gameFrame.title = title;
+      gameFrame.src = url;
+      launcherView.hidden = true;
+      playerView.hidden = false;
+    }
+
+    async function closeGame() {
+      if (document.fullscreenElement) {
+        try {
+          await document.exitFullscreen();
+        } catch (error) {
+          console.error("Could not exit fullscreen before returning to the launcher.", error);
+        }
+      }
+      gameFrame.src = "about:blank";
+      playerView.hidden = true;
+      launcherView.hidden = false;
+      search.focus();
+    }
+
+    async function toggleFullscreen() {
+      playerMessage.textContent = "";
+      try {
+        if (document.fullscreenElement) {
+          await document.exitFullscreen();
+        } else if (typeof gameFrame.requestFullscreen === "function") {
+          await gameFrame.requestFullscreen();
+        } else {
+          throw new Error("Fullscreen is not supported by this browser.");
+        }
+      } catch (error) {
+        console.error("Could not change game fullscreen state.", error);
+        playerMessage.textContent = error.message || "Fullscreen could not be changed.";
+      }
     }
 
     async function loadSource(source) {
@@ -292,14 +418,13 @@
       for (const game of visible) {
         const article = document.createElement("article");
         article.className = "game-card";
-        const link = document.createElement("a");
+        const link = document.createElement("button");
+        link.type = "button";
         link.className = "game-link";
-        link.href = gameUrl(game.source, game.path);
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.setAttribute("aria-label", `Play ${game.title} (opens in a new tab)`);
+        link.setAttribute("aria-label", `Play ${game.title}`);
+        link.addEventListener("click", () => openGame(gameUrl(game.source, game.path), game.title));
 
-        const cover = document.createElement("div");
+        const cover = document.createElement("span");
         cover.className = "cover";
         cover.setAttribute("aria-hidden", "true");
         const letter = document.createElement("span");
@@ -307,9 +432,9 @@
         letter.textContent = game.title.slice(0, 1).toUpperCase();
         cover.append(letter);
 
-        const info = document.createElement("div");
+        const info = document.createElement("span");
         info.className = "card-info";
-        const title = document.createElement("h2");
+        const title = document.createElement("span");
         title.className = "game-title";
         title.textContent = game.title;
         const source = document.createElement("span");
@@ -337,6 +462,22 @@
         status.textContent += ` · Could not load ${failures.join(", ")}`;
       }
     }
+
+    document.querySelector("#back-button").addEventListener("click", closeGame);
+    fullscreenButton.addEventListener("click", toggleFullscreen);
+    document.querySelector("#gn-math-link").addEventListener("click", () => {
+      try {
+        openGame(randomGnMathUrl(), "GN Math");
+      } catch (error) {
+        console.error("Could not launch GN Math.", error);
+        status.textContent = error.message || "Could not launch GN Math.";
+      }
+    });
+    document.addEventListener("fullscreenchange", () => {
+      const isFullscreen = document.fullscreenElement === gameFrame;
+      fullscreenButton.textContent = isFullscreen ? "⛶ Exit Fullscreen" : "⛶ Fullscreen";
+      fullscreenButton.setAttribute("aria-label", isFullscreen ? "Exit fullscreen" : "Enter fullscreen");
+    });
 
     search.addEventListener("input", render);
     start();

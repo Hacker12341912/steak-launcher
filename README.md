@@ -7,7 +7,7 @@ A single-page, Seahawks-themed launcher that discovers HTML games from:
 
 It searches by title, excludes the source launchers, and removes duplicates by comparing case-insensitive titles with whitespace ignored. When both repositories contain the same title, Offline-HTML-Games-Pack is preferred. Steaksource's leading `cl` filename prefix is removed from displayed titles.
 
-The source repositories do not include standalone game thumbnails, so cards use generated Seahawks-colored artwork. GN Math is linked as an external library rather than listed game-by-game: its site could not be reached while preparing this launcher, and its provided single-file launcher only loads a separate page without exposing a readable catalog.
+The source repositories do not include standalone game thumbnails, so cards use generated Seahawks-colored artwork. Games open inside the current tab with an in-page back/fullscreen bar; their URLs are not shown as clickable links. GN Math opens its wildcard host in the same player using a fresh random 16-character subdomain. Its games are not listed individually because a readable GN Math catalog was unavailable.
 
 ## Change hosting URLs
 
@@ -19,12 +19,11 @@ const GAME_HOSTS = {
   offlinePack: "https://cdn.jsdelivr.net/gh/Hacker12341912/Offline-HTML-Games-Pack@master/"
 };
 const GN_MATH = {
-  portalUrl: "https://gn-math.dev/",
   gameHostPattern: "https://*.gn.us-west-2.cloud-ip.cc/"
 };
 ```
 
-For the two GitHub repositories, replace their roots with GitHub Pages or another static-host root and keep the trailing slash. The launcher discovers file names through the GitHub API, while game HTML opens from the configured roots. `GN_MATH.gameHostPattern` is the editable wildcard pattern for individual GN Math game IDs.
+For the two GitHub repositories, replace their roots with GitHub Pages or another static-host root and keep the trailing slash. The launcher discovers file names through the GitHub API, while game HTML opens inside an iframe from the configured roots. Change the `*` in `GN_MATH.gameHostPattern` to adjust the randomized GN Math host pattern.
 
 ## Publish
 
