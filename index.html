@@ -10,7 +10,7 @@
     const HOSTS = {
       githubApi: "https://api.github.com/",
       steaksource: "https://hacker12341912.github.io/steaksource/",
-      offlinePack: "https://hacker12341912.github.io/Offline-HTML-Games-Pack/",
+      steakoffline: "https://hacker12341912.github.io/Offline-HTML-Games-Pack/",
       gnMathWildcardPattern: "https://*.gn.us-west-2.cloud-ip.cc/",
       gnMathCatalog: "https://cdn.jsdelivr.net/gh/freebuisness/assets@main/zones.json",
       gnMathSite: "https://genizymath.github.io/",
@@ -93,7 +93,6 @@
     .source-filter:focus { border-color: var(--green); outline: none; box-shadow: 0 0 0 3px rgba(105, 190, 40, .16); }
     .status { color: var(--muted); font-size: .92rem; }
     .source-details { margin: -12px 0 7px; color: var(--muted); font-size: .82rem; line-height: 1.5; }
-    .source-counts { margin: 0 0 22px; color: var(--muted); font-size: .82rem; line-height: 1.5; }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr));
@@ -249,14 +248,13 @@
         <input id="search" class="search" type="search" placeholder="Search games…" aria-label="Search games">
         <select id="source-filter" class="source-filter" aria-label="Filter games by source">
           <option value="all">All sources</option>
-          <option value="offlinePack" data-label="Offline Games Pack">Offline Games Pack</option>
-          <option value="steaksource" data-label="Steaksource">Steaksource</option>
-          <option value="gnMath" data-label="GN Math">GN Math</option>
+          <option value="steakoffline">Steakoffline</option>
+          <option value="steaksource">Steaksource</option>
+          <option value="gnMath">GN Math</option>
         </select>
         <span id="status" class="status" role="status" aria-live="polite">Loading games…</span>
       </div>
       <p id="source-details" class="source-details" role="status" aria-live="polite">Checking hosts…</p>
-      <p id="source-counts" class="source-counts" aria-label="Game counts by source"></p>
       <section id="games" class="grid" aria-label="Games"></section>
     </main>
 
@@ -278,11 +276,11 @@
     // Sources are ordered by preference; existing repositories win title overlaps.
     const SOURCES = [
       {
-        id: "offlinePack",
-        name: "Offline Games Pack",
+        id: "steakoffline",
+        name: "Steakoffline",
         repo: "Hacker12341912/Offline-HTML-Games-Pack",
         branch: "master",
-        host: HOSTS.offlinePack,
+        host: HOSTS.steakoffline,
         gamePathPrefix: "offline/"
       },
       {
@@ -315,7 +313,6 @@
     const search = document.querySelector("#search");
     const sourceFilter = document.querySelector("#source-filter");
     const sourceDetails = document.querySelector("#source-details");
-    const sourceCounts = document.querySelector("#source-counts");
     const launcherView = document.querySelector("#launcher-view");
     const playerView = document.querySelector("#player-view");
     const gameFrame = document.querySelector("#game-frame");
@@ -606,28 +603,6 @@
       return result.sort((a, b) => a.title.localeCompare(b.title));
     }
 
-    function updateSourceCounts() {
-      const sourceIds = ["offlinePack", "steaksource", "gnMath"];
-      for (const option of sourceFilter.options) {
-        if (option.value === "all") {
-          option.textContent = `All sources (${games.length})`;
-          continue;
-        }
-        if (sourceIds.includes(option.value)) {
-          if (option.value === "gnMath") {
-            const gameCount = games.filter(game => game.source.id === "gnMath").length;
-            const practiceCount = games.filter(game => game.source.id === "gnMathPractice").length;
-            option.textContent = `${option.dataset.label} (${gameCount}) + Practice (${practiceCount})`;
-          } else {
-            const count = games.filter(game => game.source.id === option.value).length;
-            option.textContent = `${option.dataset.label} (${count})`;
-          }
-        }
-      }
-      const sourceCount = id => games.filter(game => game.source.id === id).length;
-      sourceCounts.textContent = `Games by source: Offline Games Pack ${sourceCount("offlinePack")} · Steaksource ${sourceCount("steaksource")} · GN Math ${sourceCount("gnMath")} · GN Math Practice ${sourceCount("gnMathPractice")}`;
-    }
-
     async function checkHostAvailable(url) {
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 6000);
@@ -645,7 +620,7 @@
     async function updateHostStatus() {
       const gnMathGame = games.find(game => game.source.id === "gnMath");
       const hostTargets = [
-        HOSTS.offlinePack,
+        HOSTS.steakoffline,
         gnMathGame ? gameUrl(gnMathGame.source, gnMathGame.path) : randomWildcardGameUrl(HOSTS.gnMathWildcardPattern, "GN Math host check"),
         gnMathGame ? gnMathGame.staticMirrors[0] : HOSTS.gnMathSite,
         gnMathGame ? gnMathGame.cdnMirrorUrl : HOSTS.gnMathCatalog,
@@ -733,7 +708,7 @@
         return [];
       });
       games = uniqueGames(groups);
-      updateSourceCounts();
+      sourceFilter.options[0].textContent = `All sources (${games.length})`;
       render();
       updateHostStatus();
       if (failures.length) {

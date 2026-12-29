@@ -2,14 +2,14 @@
 
 A single-page, Seahawks-themed launcher that discovers HTML games from:
 
-- [Offline-HTML-Games-Pack](https://github.com/Hacker12341912/Offline-HTML-Games-Pack)
+- [Steakoffline](https://github.com/Hacker12341912/Offline-HTML-Games-Pack)
 - [steaksource](https://github.com/Hacker12341912/steaksource)
 - The shared GN Math zone catalog used by [mathematics.html](https://s3.amazonaws.com/prageru-server/mathematics.html) and [Genizymath](https://genizymath.github.io/index.html)
 - The standalone [GN Math Practice](https://genizy-math.vercel.app/) page
 
-It searches by title, excludes the source launchers and external links, and removes duplicates by comparing case-insensitive titles with whitespace ignored. When sources contain the same title, Offline-HTML-Games-Pack is preferred, followed by steaksource and GN Math. Steaksource's leading `cl` filename prefix is removed from displayed titles.
+It searches by title, excludes the source launchers and external links, and removes duplicates by comparing case-insensitive titles with whitespace ignored. When sources contain the same title, Steakoffline is preferred, followed by Steaksource and GN Math. Steaksource's leading `cl` filename prefix is removed from displayed titles.
 
-Every game opens inside the launcher's player with Back and Fullscreen controls; game URLs are not shown or opened in a separate tab. GN Math games try a randomized wildcard host, then the static `/iframe/{game-file}` route, and finally the CDN HTML mirror loaded as HTML with a base URL for relative assets. Search includes a source filter for Offline Games Pack, Steaksource, and GN Math; an adjacent summary reports exact game counts for each source, with GN Math Practice counted separately. The `[!] COMMENTS` placeholder is excluded. The toolbar shows host availability as `X of 5 hosts available`. GN Math artwork tries the wildcard first and falls back to CDN covers; other games use generated Seahawks-colored artwork. Repository links are omitted from the page footer.
+Every game opens inside the launcher's player with Back and Fullscreen controls; game URLs are not shown or opened in a separate tab. GN Math games try a randomized wildcard host, then the static `/iframe/{game-file}` route, and finally the CDN HTML mirror loaded as HTML with a base URL for relative assets. Search includes a source filter for Steakoffline, Steaksource, and GN Math. The `[!] COMMENTS` placeholder is excluded. The toolbar shows host availability as `X of 5 hosts available`. GN Math artwork tries the wildcard first and falls back to CDN covers; other games use generated Seahawks-colored artwork. Repository links are omitted from the page footer.
 
 ## Change hosting URLs
 
@@ -19,7 +19,7 @@ Edit the configuration near the beginning of `index.html`:
 const HOSTS = {
   githubApi: "https://api.github.com/",
   steaksource: "https://cdn.jsdelivr.net/gh/Hacker12341912/steaksource@main/",
-  offlinePack: "https://cdn.jsdelivr.net/gh/Hacker12341912/Offline-HTML-Games-Pack@master/",
+  steakoffline: "https://cdn.jsdelivr.net/gh/Hacker12341912/Offline-HTML-Games-Pack@master/",
   gnMathWildcardPattern: "https://*.gn.us-west-2.cloud-ip.cc/",
   gnMathCatalog: "https://cdn.jsdelivr.net/gh/freebuisness/assets@main/zones.json",
   gnMathSite: "https://genizymath.github.io/",
