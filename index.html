@@ -248,9 +248,9 @@
         <input id="search" class="search" type="search" placeholder="Search games…" aria-label="Search games">
         <select id="source-filter" class="source-filter" aria-label="Filter games by source">
           <option value="all">All sources</option>
-          <option value="steakoffline">Steakoffline</option>
-          <option value="steaksource">Steaksource</option>
-          <option value="gnMath">GN Math</option>
+          <option value="steakoffline" data-label="Steakoffline">Steakoffline</option>
+          <option value="steaksource" data-label="Steaksource">Steaksource</option>
+          <option value="gnMath" data-label="GN Math">GN Math</option>
         </select>
         <span id="status" class="status" role="status" aria-live="polite">Loading games…</span>
       </div>
@@ -603,6 +603,15 @@
       return result.sort((a, b) => a.title.localeCompare(b.title));
     }
 
+    function updateSourceFilterCounts() {
+      for (const option of sourceFilter.options) {
+        const count = option.value === "all"
+          ? games.length
+          : games.filter(game => (game.source.filterGroup || game.source.id) === option.value).length;
+        option.textContent = `${option.dataset.label || "All sources"} (${count})`;
+      }
+    }
+
     async function checkHostAvailable(url) {
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 6000);
@@ -708,7 +717,7 @@
         return [];
       });
       games = uniqueGames(groups);
-      sourceFilter.options[0].textContent = `All sources (${games.length})`;
+      updateSourceFilterCounts();
       render();
       updateHostStatus();
       if (failures.length) {
