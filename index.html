@@ -83,22 +83,18 @@
       font: inherit;
     }
     .search:focus { border-color: var(--green); box-shadow: 0 0 0 3px rgba(105, 190, 40, .16); }
-    .status { color: var(--muted); font-size: .92rem; }
-    .portal-link {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      padding: 0 15px;
-      border: 1px solid rgba(105, 190, 40, .5);
+    .source-filter {
+      min-height: 46px;
+      padding: 0 38px 0 14px;
+      border: 1px solid var(--line);
       border-radius: 12px;
+      background: rgba(0, 15, 31, .48);
       color: var(--text);
-      background: rgba(105, 190, 40, .12);
-      text-decoration: none;
       font: inherit;
-      font-weight: 700;
-      cursor: pointer;
     }
-    .portal-link:hover { border-color: var(--green); background: rgba(105, 190, 40, .2); }
+    .source-filter:focus { border-color: var(--green); outline: none; box-shadow: 0 0 0 3px rgba(105, 190, 40, .16); }
+    .status { color: var(--muted); font-size: .92rem; }
+    .source-details { margin: -12px 0 22px; color: var(--muted); font-size: .82rem; line-height: 1.5; }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr));
@@ -221,8 +217,6 @@
     .player-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
     #player-message { color: var(--muted); font-size: .8rem; text-align: right; }
     .game-frame { width: 100%; flex: 1; min-height: 0; border: 0; background: #000; }
-    footer { padding: 20px 0 30px; border-top: 1px solid var(--line); color: var(--muted); font-size: .82rem; }
-    footer a { color: var(--green); }
     .game-frame:fullscreen { width: 100vw; height: 100vh; background: #000; }
     @media (max-width: 600px) {
       .shell { width: min(100% - 28px, 1280px); }
@@ -254,17 +248,18 @@
     <main class="shell">
       <div class="toolbar">
         <input id="search" class="search" type="search" placeholder="Search games…" aria-label="Search games">
+        <select id="source-filter" class="source-filter" aria-label="Filter games by source">
+          <option value="all">All sources</option>
+          <option value="offlinePack" data-label="Offline Games Pack">Offline Games Pack</option>
+          <option value="steaksource" data-label="Steaksource">Steaksource</option>
+          <option value="gnMath" data-label="GN Math">GN Math</option>
+        </select>
         <span id="status" class="status" role="status" aria-live="polite">Loading games…</span>
-        <button id="gn-math-link" class="portal-link" type="button">Play GN Math</button>
       </div>
+      <p id="source-details" class="source-details" role="note">Loading configured game hosts…</p>
       <section id="games" class="grid" aria-label="Games"></section>
     </main>
 
-    <footer class="shell">
-      Games from <a href="https://github.com/Hacker12341912/steaksource">steaksource</a>,
-      <a href="https://github.com/Hacker12341912/Offline-HTML-Games-Pack">Offline-HTML-Games-Pack</a>.
-      GN Math game files use a randomized wildcard host; the practice single-file page is also available.
-    </footer>
   </div>
 
   <section id="player-view" class="player-view" aria-label="Game player" hidden>
@@ -310,14 +305,16 @@
       {
         id: "gnMathPractice",
         name: "GN Math Practice",
-        launchUrl: GN_MATH.practiceUrl,
-        newTabUrl: GN_MATH.practiceUrl
+        filterGroup: "gnMath",
+        launchUrl: GN_MATH.practiceUrl
       }
     ];
 
     const grid = document.querySelector("#games");
     const status = document.querySelector("#status");
     const search = document.querySelector("#search");
+    const sourceFilter = document.querySelector("#source-filter");
+    const sourceDetails = document.querySelector("#source-details");
     const launcherView = document.querySelector("#launcher-view");
     const playerView = document.querySelector("#player-view");
     const gameFrame = document.querySelector("#game-frame");
@@ -325,6 +322,8 @@
     const playerMessage = document.querySelector("#player-message");
     const fullscreenButton = document.querySelector("#fullscreen-button");
     let games = [];
+    let gameLoadId = 0;
+    let gameBlobUrl = "";
     let gnMathArtworkHost;
     let gnMathArtworkHostFailed = false;
 
@@ -336,6 +335,10 @@
         .replace(/\s+/g, " ")
         .trim()
         .replace(/\b[a-z]/g, letter => letter.toUpperCase());
+    }
+
+    function isExcludedGameTitle(title) {
+      return /\[!\]\s*COMMENTS\b/i.test(title.trim());
     }
 
     function normalizedTitle(title) {
@@ -382,18 +385,9 @@
       return pattern.replace("*", subdomain);
     }
 
-    function launchWildcardGame(platform, name) {
-      try {
-        openGame(randomWildcardGameUrl(platform.gameHostPattern, name), name);
-      } catch (error) {
-        console.error(`Could not launch ${name}.`, error);
-        status.textContent = error.message || `Could not launch ${name}.`;
-      }
-    }
-
     function launchGame(game) {
       try {
-        if (game.source.hostPattern && game.newTabUrl) {
+        if (game.source.hostPattern) {
           launchGnMathGame(game);
           return;
         }
@@ -407,29 +401,34 @@
 
     function launchGnMathGame(game) {
       const wildcardUrl = gameUrl(game.source, game.path);
-      const tab = window.open("about:blank", "_blank");
-      if (!tab) {
-        status.textContent = "Pop-up blocked; opening the static GN Math mirror in the player.";
-        openGame(game.newTabUrl, game.title);
-        return;
-      }
-
-      tab.opener = null;
-      tab.document.title = `Opening ${game.title}`;
-      tab.document.body.textContent = "Trying the GN Math wildcard…";
-
-      tryGnMathTargets(game, wildcardUrl, tab);
+      openGame("about:blank", game.title);
+      const requestId = gameLoadId;
+      playerMessage.textContent = "Checking GN Math hosts…";
+      tryGnMathTargets(game, wildcardUrl, requestId);
     }
 
-    async function tryGnMathTargets(game, wildcardUrl, tab) {
-      if (await tryGameUrl(tab, wildcardUrl, "GN Math wildcard")) return;
-      for (const mirrorUrl of game.staticMirrors) {
-        if (await tryGameUrl(tab, mirrorUrl, "GN Math static mirror")) return;
+    async function tryGnMathTargets(game, wildcardUrl, requestId) {
+      const targets = [
+        { url: wildcardUrl, name: "randomized GN Math host" },
+        ...game.staticMirrors.map((url, index) => ({
+          url,
+          name: `GN Math static mirror ${index + 1}`
+        }))
+      ];
+      for (const target of targets) {
+        if (requestId !== gameLoadId) return;
+        playerMessage.textContent = `Checking ${target.name}…`;
+        if (await tryGameUrl(target.url, target.name)) {
+          if (requestId !== gameLoadId) return;
+          gameFrame.src = target.url;
+          playerMessage.textContent = "";
+          return;
+        }
       }
-      if (tab.closed) return;
+      if (requestId !== gameLoadId) return;
 
       try {
-        tab.document.body.textContent = "Trying the GN Math CDN mirror…";
+        playerMessage.textContent = "Trying the GN Math CDN mirror…";
         const controller = new AbortController();
         const timeout = window.setTimeout(() => controller.abort(), 20000);
         let html;
@@ -440,6 +439,7 @@
         } finally {
           window.clearTimeout(timeout);
         }
+        if (requestId !== gameLoadId) return;
         const baseTag = `<base href="${new URL(".", game.cdnMirrorUrl).href}">`;
         const mirroredHtml = /<base\b/i.test(html)
           ? html
@@ -447,27 +447,24 @@
             ? html.replace(/<head\b[^>]*>/i, head => `${head}${baseTag}`)
             : `${baseTag}${html}`;
         const blobUrl = URL.createObjectURL(new Blob([mirroredHtml], { type: "text/html;charset=utf-8" }));
-        tab.location.replace(blobUrl);
-        window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
-      } catch (error) {
-        console.error(`All GN Math mirrors failed for ${game.title}.`, error);
-        if (!tab.closed) {
-          tab.document.title = `Could not load ${game.title}`;
-          tab.document.body.textContent = "The GN Math wildcard and static mirrors are unavailable. Retry later.";
+        if (requestId !== gameLoadId) {
+          URL.revokeObjectURL(blobUrl);
+          return;
         }
-        status.textContent = `Could not load ${game.title} from the GN Math wildcard or static mirrors.`;
+        openGame(blobUrl, game.title);
+      } catch (error) {
+        if (requestId !== gameLoadId) return;
+        console.error(`All GN Math mirrors failed for ${game.title}.`, error);
+        playerMessage.textContent = "GN Math hosts are unavailable right now.";
       }
     }
 
-    async function tryGameUrl(tab, url, name) {
-      if (tab.closed) return false;
-      tab.document.body.textContent = `Trying ${name}…`;
+    async function tryGameUrl(url, name) {
       const controller = new AbortController();
       const timeout = window.setTimeout(() => controller.abort(), 4000);
       try {
         const response = await fetch(url, { method: "HEAD", cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error(`${name} returned HTTP ${response.status}`);
-        if (!tab.closed) tab.location.replace(url);
         return true;
       } catch (error) {
         console.warn(`${name} unavailable; trying the next GN Math mirror.`, error);
@@ -478,6 +475,9 @@
     }
 
     function openGame(url, title) {
+      if (gameBlobUrl && gameBlobUrl !== url) URL.revokeObjectURL(gameBlobUrl);
+      gameBlobUrl = url.startsWith("blob:") ? url : "";
+      gameLoadId += 1;
       playingTitle.textContent = title;
       playerMessage.textContent = "";
       gameFrame.title = title;
@@ -494,7 +494,12 @@
           console.error("Could not exit fullscreen before returning to the launcher.", error);
         }
       }
+      gameLoadId += 1;
       gameFrame.src = "about:blank";
+      if (gameBlobUrl) {
+        URL.revokeObjectURL(gameBlobUrl);
+        gameBlobUrl = "";
+      }
       playerView.hidden = true;
       launcherView.hidden = false;
       search.focus();
@@ -517,12 +522,11 @@
     }
 
     async function loadSource(source) {
-      if (source.launchUrl || source.newTabUrl) {
+      if (source.launchUrl) {
         return [{
           title: source.name,
           source,
-          launchUrl: source.launchUrl,
-          newTabUrl: source.newTabUrl
+          launchUrl: source.launchUrl
         }];
       }
 
@@ -546,7 +550,7 @@
           }
           const title = zone.name.trim();
           const slug = title.toLowerCase().replace(/ /g, "-").replace(/[^a-z0-9-]/g, "").replace(/-+/g, "-");
-          if (!slug || seenPaths.has(slug)) return [];
+          if (!slug || isExcludedGameTitle(title) || seenPaths.has(slug)) return [];
           seenPaths.add(slug);
           const coverPath = typeof zone.cover === "string" && zone.cover.startsWith(coverPrefix)
             ? zone.cover.slice(coverPrefix.length)
@@ -555,13 +559,12 @@
             !coverPath.split("/").some(segment => !segment || segment === "." || segment === "..")
             ? coverPath
             : "";
-          const newTabUrl = gameUrl({ host: source.newTabHost }, `iframe/${filePath}`);
+          const staticMirrorUrl = gameUrl({ host: source.newTabHost }, `iframe/${filePath}`);
           return [{
             title,
             path: filePath,
             source,
-            newTabUrl,
-            staticMirrors: [newTabUrl],
+            staticMirrors: [staticMirrorUrl],
             cdnMirrorUrl: gameUrl({ host: source.staticHost }, filePath),
             coverPath: validCoverPath,
             coverFallbackUrl: validCoverPath ? gameUrl({ host: source.coverHost }, validCoverPath) : ""
@@ -586,7 +589,8 @@
           title: titleFromPath(item.path, source.id),
           path: item.path,
           source
-        }));
+        }))
+        .filter(item => !isExcludedGameTitle(item.title));
     }
 
     function uniqueGames(groups) {
@@ -594,16 +598,44 @@
       const result = [];
       for (const game of groups.flat()) {
         const key = normalizedTitle(game.title);
-        if (!key || seen.has(key)) continue;
+        if (!key || isExcludedGameTitle(game.title) || seen.has(key)) continue;
         seen.add(key);
         result.push(game);
       }
       return result.sort((a, b) => a.title.localeCompare(b.title));
     }
 
+    function updateSourceDetails() {
+      const sourceIds = ["offlinePack", "steaksource", "gnMath"];
+      for (const option of sourceFilter.options) {
+        if (option.value === "all") {
+          option.textContent = `All sources (${games.length.toLocaleString()})`;
+          continue;
+        }
+        if (sourceIds.includes(option.value)) {
+          const count = games.filter(game => (game.source.filterGroup || game.source.id) === option.value).length;
+          option.textContent = `${option.dataset.label} (${count.toLocaleString()})`;
+        }
+      }
+
+      const wildcardHost = GN_MATH.gameHostPattern.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+      const hostDetails = [
+        `${new URL(GAME_HOSTS.offlinePack).host} (Offline Games Pack + Steaksource)`,
+        `${wildcardHost} (randomized GN Math host)`,
+        `${new URL(GAME_HOSTS.gnMathSite).host} (GN Math static page)`,
+        `${new URL(GAME_HOSTS.gnMathFiles).host} (GN Math CDN mirror)`,
+        `${new URL(GN_MATH.practiceUrl).host} (GN Math Practice)`
+      ];
+      sourceDetails.textContent = `${hostDetails.length} configured host routes; GN Math reachability is checked when a game launches: ${hostDetails.join(" · ")}`;
+    }
+
     function render() {
       const query = search.value.trim().toLowerCase();
-      const visible = games.filter(game => game.title.toLowerCase().includes(query));
+      const selectedSource = sourceFilter.value;
+      const visible = games.filter(game =>
+        game.title.toLowerCase().includes(query) &&
+        (selectedSource === "all" || (game.source.filterGroup || game.source.id) === selectedSource)
+      );
       status.textContent = `${visible.length.toLocaleString()} of ${games.length.toLocaleString()} games`;
       grid.replaceChildren();
       if (!visible.length) {
@@ -617,23 +649,11 @@
       for (const game of visible) {
         const article = document.createElement("article");
         article.className = "game-card";
-        const link = document.createElement(game.newTabUrl ? "a" : "button");
-        if (game.newTabUrl) {
-          link.href = game.newTabUrl;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-          if (game.source.hostPattern) {
-            link.addEventListener("click", event => {
-              event.preventDefault();
-              launchGame(game);
-            });
-          }
-        } else {
-          link.type = "button";
-          link.addEventListener("click", () => launchGame(game));
-        }
+        const link = document.createElement("button");
+        link.type = "button";
+        link.addEventListener("click", () => launchGame(game));
         link.className = "game-link";
-        link.setAttribute("aria-label", game.newTabUrl ? `Open ${game.title} in a new tab` : `Play ${game.title}`);
+        link.setAttribute("aria-label", `Play ${game.title}`);
 
         const cover = document.createElement("span");
         cover.className = "cover";
@@ -686,6 +706,7 @@
         return [];
       });
       games = uniqueGames(groups);
+      updateSourceDetails();
       render();
       if (failures.length) {
         status.textContent += ` · Could not load ${failures.join(", ")}`;
@@ -694,7 +715,6 @@
 
     document.querySelector("#back-button").addEventListener("click", closeGame);
     fullscreenButton.addEventListener("click", toggleFullscreen);
-    document.querySelector("#gn-math-link").addEventListener("click", () => launchWildcardGame(GN_MATH, "GN Math"));
     document.addEventListener("fullscreenchange", () => {
       const isFullscreen = document.fullscreenElement === gameFrame;
       fullscreenButton.textContent = isFullscreen ? "⛶ Exit Fullscreen" : "⛶ Fullscreen";
@@ -702,6 +722,7 @@
     });
 
     search.addEventListener("input", render);
+    sourceFilter.addEventListener("change", render);
     start();
   </script>
 </body>
