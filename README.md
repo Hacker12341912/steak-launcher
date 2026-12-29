@@ -22,7 +22,7 @@ const GN_MATH = {
   gameHostPattern: "https://*.gn.us-west-2.cloud-ip.cc/"
 };
 const ASTRA = {
-  gameHostPattern: "https://*.astra.seattle.cloud-ip.cc/",
+  gameHostPattern: "https://*.astra.seahawks.cloud-ip.cc/",
   catalogUrl: "https://cdn.handsupeducation.org/api/cg/games"
 };
 ```
