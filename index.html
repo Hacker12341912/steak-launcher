@@ -16,6 +16,9 @@
       gameHostPattern: "https://*.gn.us-west-2.cloud-ip.cc/"
     };
     const ASTRA = {
+      id: "astra",
+      name: "Astra",
+      catalogUrl: "https://cdn.handsupeducation.org/api/cg/games",
       gameHostPattern: "https://*.astra.seattle.cloud-ip.cc/"
     };
   </script>
@@ -323,7 +326,7 @@
       return source.host.replace(/\/+$/, "") + "/" + path.split("/").map(encodeURIComponent).join("/");
     }
 
-    function randomWildcardGameUrl(pattern, name) {
+    function randomWildcardGameUrl(pattern, name, path = "") {
       if (!pattern.includes("*")) {
         throw new Error(`The ${name} host pattern must contain * for its randomized subdomain.`);
       }
@@ -333,12 +336,13 @@
       const alphabet = "abcdefghijklmnopqrstuvwxyz234567";
       const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
       const subdomain = Array.from(bytes, byte => alphabet[byte & 31]).join("");
-      return pattern.replace("*", subdomain);
+      const host = pattern.replace("*", subdomain).replace(/\/+$/, "");
+      return `${host}/${path ? encodeURIComponent(path) : ""}`;
     }
 
-    function launchWildcardGame(platform, name) {
+    function launchWildcardGame(platform, name, path = "", title = name) {
       try {
-        openGame(randomWildcardGameUrl(platform.gameHostPattern, name), name);
+        openGame(randomWildcardGameUrl(platform.gameHostPattern, name, path), title);
       } catch (error) {
         console.error(`Could not launch ${name}.`, error);
         status.textContent = error.message || `Could not launch ${name}.`;
@@ -415,6 +419,29 @@
       return result.sort((a, b) => a.title.localeCompare(b.title));
     }
 
+    async function loadAstraSource() {
+      const response = await fetch(ASTRA.catalogUrl, {
+        headers: { Accept: "application/json" }
+      });
+      if (!response.ok) throw new Error(`Astra: catalog returned ${response.status}`);
+      const catalog = await response.json();
+      if (!catalog || !Array.isArray(catalog.games)) {
+        throw new Error("Astra: the game catalog could not be read");
+      }
+
+      return catalog.games.map(game => {
+        if (!game || typeof game.gameName !== "string" ||
+            typeof game.gameId !== "string" || !game.gameId.trim()) {
+          throw new Error("Astra: the game catalog contains invalid game metadata");
+        }
+        return {
+          title: game.gameName.trim(),
+          path: game.gameId,
+          source: ASTRA
+        };
+      }).filter(game => game.title);
+    }
+
     function render() {
       const query = search.value.trim().toLowerCase();
       const visible = games.filter(game => game.title.toLowerCase().includes(query));
@@ -435,7 +462,13 @@
         link.type = "button";
         link.className = "game-link";
         link.setAttribute("aria-label", `Play ${game.title}`);
-        link.addEventListener("click", () => openGame(gameUrl(game.source, game.path), game.title));
+        link.addEventListener("click", () => {
+          if (game.source.id === ASTRA.id) {
+            launchWildcardGame(ASTRA, ASTRA.name, game.path, game.title);
+            return;
+          }
+          openGame(gameUrl(game.source, game.path), game.title);
+        });
 
         const cover = document.createElement("span");
         cover.className = "cover";
@@ -461,12 +494,16 @@
     }
 
     async function start() {
-      const results = await Promise.allSettled(SOURCES.map(loadSource));
+      const sources = [...SOURCES, ASTRA];
+      const results = await Promise.allSettled([
+        ...SOURCES.map(loadSource),
+        loadAstraSource()
+      ]);
       const failures = [];
       const groups = results.map((result, index) => {
         if (result.status === "fulfilled") return result.value;
         console.error(result.reason);
-        failures.push(SOURCES[index].name);
+        failures.push(sources[index].name);
         return [];
       });
       games = uniqueGames(groups);
