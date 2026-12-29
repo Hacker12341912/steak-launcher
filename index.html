@@ -6,19 +6,17 @@
   <meta name="theme-color" content="#002244">
   <title>Steak Networks Launcher</title>
   <script>
-    // Change these roots to your GitHub Pages sites or other static hosts.
-    // Keep the trailing slash. For Pages, point to the repository's published root.
-    const GAME_HOSTS = {
+    // Change hosts and service URLs here. Keep trailing slashes on site roots.
+    const HOSTS = {
+      githubApi: "https://api.github.com/",
       steaksource: "https://hacker12341912.github.io/steaksource/",
       offlinePack: "https://hacker12341912.github.io/Offline-HTML-Games-Pack/",
+      gnMathWildcardPattern: "https://*.gn.us-west-2.cloud-ip.cc/",
+      gnMathCatalog: "https://cdn.jsdelivr.net/gh/freebuisness/assets@main/zones.json",
       gnMathSite: "https://genizymath.github.io/",
       gnMathFiles: "https://cdn.jsdelivr.net/gh/freebuisness/html@main/",
-      gnMathCovers: "https://cdn.jsdelivr.net/gh/freebuisness/covers@main/"
-    };
-    const GN_MATH = {
-      gameHostPattern: "https://*.gn.us-west-2.cloud-ip.cc/",
-      catalogUrl: "https://cdn.jsdelivr.net/gh/freebuisness/assets@main/zones.json",
-      practiceUrl: "https://genizy-math.vercel.app/"
+      gnMathCovers: "https://cdn.jsdelivr.net/gh/freebuisness/covers@main/",
+      gnMathPractice: "https://genizy-math.vercel.app/"
     };
   </script>
   <style>
@@ -94,7 +92,8 @@
     }
     .source-filter:focus { border-color: var(--green); outline: none; box-shadow: 0 0 0 3px rgba(105, 190, 40, .16); }
     .status { color: var(--muted); font-size: .92rem; }
-    .source-details { margin: -12px 0 22px; color: var(--muted); font-size: .82rem; line-height: 1.5; }
+    .source-details { margin: -12px 0 7px; color: var(--muted); font-size: .82rem; line-height: 1.5; }
+    .source-counts { margin: 0 0 22px; color: var(--muted); font-size: .82rem; line-height: 1.5; }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr));
@@ -256,7 +255,8 @@
         </select>
         <span id="status" class="status" role="status" aria-live="polite">Loading games…</span>
       </div>
-      <p id="source-details" class="source-details" role="note">Loading configured game hosts…</p>
+      <p id="source-details" class="source-details" role="status" aria-live="polite">Checking hosts…</p>
+      <p id="source-counts" class="source-counts" aria-label="Game counts by source"></p>
       <section id="games" class="grid" aria-label="Games"></section>
     </main>
 
@@ -282,7 +282,7 @@
         name: "Offline Games Pack",
         repo: "Hacker12341912/Offline-HTML-Games-Pack",
         branch: "master",
-        host: GAME_HOSTS.offlinePack,
+        host: HOSTS.offlinePack,
         gamePathPrefix: "offline/"
       },
       {
@@ -290,23 +290,23 @@
         name: "Steaksource",
         repo: "Hacker12341912/steaksource",
         branch: "main",
-        host: GAME_HOSTS.steaksource,
+        host: HOSTS.steaksource,
         gamePathPrefix: ""
       },
       {
         id: "gnMath",
         name: "GN Math",
-        catalogUrl: GN_MATH.catalogUrl,
-        hostPattern: GN_MATH.gameHostPattern,
-        newTabHost: GAME_HOSTS.gnMathSite,
-        staticHost: GAME_HOSTS.gnMathFiles,
-        coverHost: GAME_HOSTS.gnMathCovers
+        catalogUrl: HOSTS.gnMathCatalog,
+        hostPattern: HOSTS.gnMathWildcardPattern,
+        staticPageHost: HOSTS.gnMathSite,
+        staticHost: HOSTS.gnMathFiles,
+        coverHost: HOSTS.gnMathCovers
       },
       {
         id: "gnMathPractice",
         name: "GN Math Practice",
         filterGroup: "gnMath",
-        launchUrl: GN_MATH.practiceUrl
+        launchUrl: HOSTS.gnMathPractice
       }
     ];
 
@@ -315,6 +315,7 @@
     const search = document.querySelector("#search");
     const sourceFilter = document.querySelector("#source-filter");
     const sourceDetails = document.querySelector("#source-details");
+    const sourceCounts = document.querySelector("#source-counts");
     const launcherView = document.querySelector("#launcher-view");
     const playerView = document.querySelector("#player-view");
     const gameFrame = document.querySelector("#game-frame");
@@ -362,7 +363,7 @@
       if (gnMathArtworkHostFailed) return "";
       if (!gnMathArtworkHost) {
         try {
-          gnMathArtworkHost = randomWildcardGameUrl(GN_MATH.gameHostPattern, "GN Math artwork");
+          gnMathArtworkHost = randomWildcardGameUrl(HOSTS.gnMathWildcardPattern, "GN Math artwork");
         } catch (error) {
           gnMathArtworkHostFailed = true;
           console.warn("Could not generate the GN Math artwork host.", error);
@@ -559,7 +560,7 @@
             !coverPath.split("/").some(segment => !segment || segment === "." || segment === "..")
             ? coverPath
             : "";
-          const staticMirrorUrl = gameUrl({ host: source.newTabHost }, `iframe/${filePath}`);
+          const staticMirrorUrl = gameUrl({ host: source.staticPageHost }, `iframe/${filePath}`);
           return [{
             title,
             path: filePath,
@@ -574,7 +575,7 @@
         return games;
       }
 
-      const endpoint = `https://api.github.com/repos/${source.repo}/git/trees/${source.branch}?recursive=1`;
+      const endpoint = `${HOSTS.githubApi.replace(/\/+$/, "")}/repos/${source.repo}/git/trees/${source.branch}?recursive=1`;
       const response = await fetch(endpoint, { headers: { Accept: "application/vnd.github+json" } });
       if (!response.ok) throw new Error(`${source.name}: GitHub returned ${response.status}`);
       const tree = await response.json();
@@ -605,28 +606,54 @@
       return result.sort((a, b) => a.title.localeCompare(b.title));
     }
 
-    function updateSourceDetails() {
+    function updateSourceCounts() {
       const sourceIds = ["offlinePack", "steaksource", "gnMath"];
       for (const option of sourceFilter.options) {
         if (option.value === "all") {
-          option.textContent = `All sources (${games.length.toLocaleString()})`;
+          option.textContent = `All sources (${games.length})`;
           continue;
         }
         if (sourceIds.includes(option.value)) {
-          const count = games.filter(game => (game.source.filterGroup || game.source.id) === option.value).length;
-          option.textContent = `${option.dataset.label} (${count.toLocaleString()})`;
+          if (option.value === "gnMath") {
+            const gameCount = games.filter(game => game.source.id === "gnMath").length;
+            const practiceCount = games.filter(game => game.source.id === "gnMathPractice").length;
+            option.textContent = `${option.dataset.label} (${gameCount}) + Practice (${practiceCount})`;
+          } else {
+            const count = games.filter(game => game.source.id === option.value).length;
+            option.textContent = `${option.dataset.label} (${count})`;
+          }
         }
       }
+      const sourceCount = id => games.filter(game => game.source.id === id).length;
+      sourceCounts.textContent = `Games by source: Offline Games Pack ${sourceCount("offlinePack")} · Steaksource ${sourceCount("steaksource")} · GN Math ${sourceCount("gnMath")} · GN Math Practice ${sourceCount("gnMathPractice")}`;
+    }
 
-      const wildcardHost = GN_MATH.gameHostPattern.replace(/^https?:\/\//, "").replace(/\/+$/, "");
-      const hostDetails = [
-        `${new URL(GAME_HOSTS.offlinePack).host} (Offline Games Pack + Steaksource)`,
-        `${wildcardHost} (randomized GN Math host)`,
-        `${new URL(GAME_HOSTS.gnMathSite).host} (GN Math static page)`,
-        `${new URL(GAME_HOSTS.gnMathFiles).host} (GN Math CDN mirror)`,
-        `${new URL(GN_MATH.practiceUrl).host} (GN Math Practice)`
+    async function checkHostAvailable(url) {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 6000);
+      try {
+        const response = await fetch(url, { method: "HEAD", cache: "no-store", signal: controller.signal });
+        return response.ok;
+      } catch (error) {
+        console.warn(`Host availability check failed for ${url}.`, error);
+        return false;
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    }
+
+    async function updateHostStatus() {
+      const gnMathGame = games.find(game => game.source.id === "gnMath");
+      const hostTargets = [
+        HOSTS.offlinePack,
+        gnMathGame ? gameUrl(gnMathGame.source, gnMathGame.path) : randomWildcardGameUrl(HOSTS.gnMathWildcardPattern, "GN Math host check"),
+        gnMathGame ? gnMathGame.staticMirrors[0] : HOSTS.gnMathSite,
+        gnMathGame ? gnMathGame.cdnMirrorUrl : HOSTS.gnMathCatalog,
+        HOSTS.gnMathPractice
       ];
-      sourceDetails.textContent = `${hostDetails.length} configured host routes; GN Math reachability is checked when a game launches: ${hostDetails.join(" · ")}`;
+      sourceDetails.textContent = "Checking hosts…";
+      const results = await Promise.all(hostTargets.map(checkHostAvailable));
+      sourceDetails.textContent = `${results.filter(Boolean).length} of ${hostTargets.length} hosts available`;
     }
 
     function render() {
@@ -636,7 +663,7 @@
         game.title.toLowerCase().includes(query) &&
         (selectedSource === "all" || (game.source.filterGroup || game.source.id) === selectedSource)
       );
-      status.textContent = `${visible.length.toLocaleString()} of ${games.length.toLocaleString()} games`;
+      status.textContent = `${visible.length} of ${games.length} games`;
       grid.replaceChildren();
       if (!visible.length) {
         const message = document.createElement("p");
@@ -706,8 +733,9 @@
         return [];
       });
       games = uniqueGames(groups);
-      updateSourceDetails();
+      updateSourceCounts();
       render();
+      updateHostStatus();
       if (failures.length) {
         status.textContent += ` · Could not load ${failures.join(", ")}`;
       }
