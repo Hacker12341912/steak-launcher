@@ -15,6 +15,9 @@
     const GN_MATH = {
       gameHostPattern: "https://*.gn.us-west-2.cloud-ip.cc/"
     };
+    const ASTRA = {
+      gameHostPattern: "https://*.astra.seattle.cloud-ip.cc/"
+    };
   </script>
   <style>
     :root {
@@ -240,14 +243,15 @@
         <input id="search" class="search" type="search" placeholder="Search games…" aria-label="Search games">
         <span id="status" class="status" role="status" aria-live="polite">Loading games…</span>
         <button id="gn-math-link" class="portal-link" type="button">Play GN Math</button>
+        <button id="astra-link" class="portal-link" type="button">Play Astra</button>
       </div>
       <section id="games" class="grid" aria-label="Games"></section>
     </main>
 
     <footer class="shell">
-      Games from <a href="https://github.com/Hacker12341912/steaksource">steaksource</a> and
+      Games from <a href="https://github.com/Hacker12341912/steaksource">steaksource</a>,
       <a href="https://github.com/Hacker12341912/Offline-HTML-Games-Pack">Offline-HTML-Games-Pack</a>.
-      Game files are hosted by the configured static hosting roots. GN Math opens in the in-page player.
+      GN Math and Astra open their randomized wildcard hosts in the in-page player.
     </footer>
   </div>
 
@@ -264,7 +268,7 @@
   </section>
 
   <script>
-    // Sources are ordered by preference; the first title wins when listings overlap.
+    // Sources are ordered by preference; existing repositories win title overlaps.
     const SOURCES = [
       {
         id: "offlinePack",
@@ -319,9 +323,9 @@
       return source.host.replace(/\/+$/, "") + "/" + path.split("/").map(encodeURIComponent).join("/");
     }
 
-    function randomGnMathUrl() {
-      if (!GN_MATH.gameHostPattern.includes("*")) {
-        throw new Error("The GN Math host pattern must contain * for its randomized subdomain.");
+    function randomWildcardGameUrl(pattern, name) {
+      if (!pattern.includes("*")) {
+        throw new Error(`The ${name} host pattern must contain * for its randomized subdomain.`);
       }
       if (!globalThis.crypto?.getRandomValues) {
         throw new Error("Secure random generation is unavailable in this browser.");
@@ -329,7 +333,16 @@
       const alphabet = "abcdefghijklmnopqrstuvwxyz234567";
       const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
       const subdomain = Array.from(bytes, byte => alphabet[byte & 31]).join("");
-      return GN_MATH.gameHostPattern.replace("*", subdomain);
+      return pattern.replace("*", subdomain);
+    }
+
+    function launchWildcardGame(platform, name) {
+      try {
+        openGame(randomWildcardGameUrl(platform.gameHostPattern, name), name);
+      } catch (error) {
+        console.error(`Could not launch ${name}.`, error);
+        status.textContent = error.message || `Could not launch ${name}.`;
+      }
     }
 
     function openGame(url, title) {
@@ -465,14 +478,8 @@
 
     document.querySelector("#back-button").addEventListener("click", closeGame);
     fullscreenButton.addEventListener("click", toggleFullscreen);
-    document.querySelector("#gn-math-link").addEventListener("click", () => {
-      try {
-        openGame(randomGnMathUrl(), "GN Math");
-      } catch (error) {
-        console.error("Could not launch GN Math.", error);
-        status.textContent = error.message || "Could not launch GN Math.";
-      }
-    });
+    document.querySelector("#gn-math-link").addEventListener("click", () => launchWildcardGame(GN_MATH, "GN Math"));
+    document.querySelector("#astra-link").addEventListener("click", () => launchWildcardGame(ASTRA, "Astra"));
     document.addEventListener("fullscreenchange", () => {
       const isFullscreen = document.fullscreenElement === gameFrame;
       fullscreenButton.textContent = isFullscreen ? "⛶ Exit Fullscreen" : "⛶ Fullscreen";
