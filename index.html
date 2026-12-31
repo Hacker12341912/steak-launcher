@@ -11,6 +11,7 @@
       githubApi: "https://api.github.com/",
       steaksource: "https://hacker12341912.github.io/steaksource/",
       steakoffline: "https://hacker12341912.github.io/Offline-HTML-Games-Pack/",
+      steakofflineCovers: "https://cdn.jsdelivr.net/npm/detailed-art/coversv5.zip",
       gnMathWildcardPattern: "https://*.gn.us-west-2.cloud-ip.cc/",
       gnMathCatalog: "https://cdn.jsdelivr.net/gh/freebuisness/assets@main/zones.json",
       gnMathSite: "https://genizymath.github.io/",
@@ -603,6 +604,93 @@
       return result.sort((a, b) => a.title.localeCompare(b.title));
     }
 
+    async function loadSteakofflineCovers() {
+      const response = await fetch(HOSTS.steakofflineCovers);
+      if (!response.ok) throw new Error(`Steakoffline cover archive returned ${response.status}`);
+
+      const buffer = await response.arrayBuffer();
+      const view = new DataView(buffer);
+      const bytes = new Uint8Array(buffer);
+      const minimumOffset = Math.max(0, buffer.byteLength - 65557);
+      let endRecord = -1;
+      for (let offset = buffer.byteLength - 22; offset >= minimumOffset; offset -= 1) {
+        if (view.getUint32(offset, true) === 0x06054b50) {
+          endRecord = offset;
+          break;
+        }
+      }
+      if (endRecord < 0) throw new Error("Steakoffline cover archive has no ZIP directory");
+
+      const entryCount = view.getUint16(endRecord + 10, true);
+      let directoryOffset = view.getUint32(endRecord + 16, true);
+      const decoder = new TextDecoder();
+      const entries = new Map();
+      for (let index = 0; index < entryCount; index += 1) {
+        if (view.getUint32(directoryOffset, true) !== 0x02014b50) {
+          throw new Error("Steakoffline cover archive has an invalid ZIP directory");
+        }
+        const method = view.getUint16(directoryOffset + 10, true);
+        const compressedSize = view.getUint32(directoryOffset + 20, true);
+        const uncompressedSize = view.getUint32(directoryOffset + 24, true);
+        const nameLength = view.getUint16(directoryOffset + 28, true);
+        const extraLength = view.getUint16(directoryOffset + 30, true);
+        const commentLength = view.getUint16(directoryOffset + 32, true);
+        const localOffset = view.getUint32(directoryOffset + 42, true);
+        const name = decoder.decode(bytes.subarray(directoryOffset + 46, directoryOffset + 46 + nameLength));
+        if (/^[^/\\]+\.(?:jpe?g|png|webp)$/i.test(name)) {
+          const basename = name.slice(0, name.lastIndexOf(".")).toLowerCase();
+          if (!entries.has(basename)) entries.set(basename, { method, compressedSize, uncompressedSize, localOffset, name });
+        }
+        directoryOffset += 46 + nameLength + extraLength + commentLength;
+      }
+
+      const requestedEntries = new Map();
+      for (const game of games) {
+        if (game.source.id !== "steakoffline") continue;
+        const filename = game.path.split("/").pop().replace(/\.html?$/i, "").toLowerCase();
+        const entry = entries.get(filename);
+        if (entry) requestedEntries.set(filename, entry);
+      }
+
+      const mimeTypes = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
+      const coverEntries = await Promise.all([...requestedEntries].map(async ([filename, entry]) => {
+        if (view.getUint32(entry.localOffset, true) !== 0x04034b50) {
+          throw new Error(`Steakoffline cover entry is invalid: ${entry.name}`);
+        }
+        const localNameLength = view.getUint16(entry.localOffset + 26, true);
+        const localExtraLength = view.getUint16(entry.localOffset + 28, true);
+        const dataOffset = entry.localOffset + 30 + localNameLength + localExtraLength;
+        const compressed = bytes.slice(dataOffset, dataOffset + entry.compressedSize);
+        let imageBytes;
+        if (entry.method === 0) {
+          imageBytes = compressed;
+        } else if (entry.method === 8) {
+          if (typeof DecompressionStream !== "function") {
+            throw new Error("This browser cannot decompress Steakoffline cover images");
+          }
+          imageBytes = await new Response(
+            new Blob([compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"))
+          ).arrayBuffer();
+        } else {
+          throw new Error(`Unsupported compression for Steakoffline cover ${entry.name}`);
+        }
+        if (imageBytes.byteLength !== entry.uncompressedSize) {
+          throw new Error(`Steakoffline cover size mismatch: ${entry.name}`);
+        }
+
+        const extension = entry.name.slice(entry.name.lastIndexOf(".") + 1).toLowerCase();
+        return [filename, URL.createObjectURL(new Blob([imageBytes], { type: mimeTypes[extension] }))];
+      }));
+      const covers = new Map(coverEntries);
+
+      for (const game of games) {
+        if (game.source.id !== "steakoffline") continue;
+        const filename = game.path.split("/").pop().replace(/\.html?$/i, "").toLowerCase();
+        game.coverUrl = covers.get(filename) || "";
+      }
+      return covers.size;
+    }
+
     function updateSourceFilterCounts() {
       for (const option of sourceFilter.options) {
         const count = option.value === "all"
@@ -669,12 +757,13 @@
         const cover = document.createElement("span");
         cover.className = "cover";
         cover.setAttribute("aria-hidden", "true");
-        if (game.coverPath) {
+        if (game.coverPath || game.coverUrl) {
           const image = document.createElement("img");
           image.className = "cover-image";
           image.alt = "";
           image.loading = "lazy";
-          const wildcardUrl = gnMathArtworkUrl(game.coverPath);
+          const wildcardUrl = game.coverPath ? gnMathArtworkUrl(game.coverPath) : "";
+          const fallbackUrl = game.coverUrl || wildcardUrl || game.coverFallbackUrl;
           image.addEventListener("load", () => cover.classList.add("has-image"));
           image.addEventListener("error", () => {
             if (wildcardUrl && game.coverFallbackUrl && image.dataset.fallbackUsed !== "true") {
@@ -684,7 +773,7 @@
               image.remove();
             }
           });
-          image.src = wildcardUrl || game.coverFallbackUrl;
+          image.src = fallbackUrl;
           cover.append(image);
         }
         const letter = document.createElement("span");
@@ -719,6 +808,11 @@
       games = uniqueGames(groups);
       updateSourceFilterCounts();
       render();
+      loadSteakofflineCovers()
+        .then(coverCount => {
+          if (coverCount) render();
+        })
+        .catch(error => console.warn("Steakoffline cover images could not be loaded.", error));
       updateHostStatus();
       if (failures.length) {
         status.textContent += ` · Could not load ${failures.join(", ")}`;
