@@ -20,8 +20,8 @@
       gnMathCatalog: "https://cdn.jsdelivr.net/gh/freebuisness/assets@main/zones.json",
       gnMathPractice: "https://genizy-math.vercel.app/",
       seleniteWildcardPattern: "https://*.sel.us-west-2.cloud-ip.cc/",
-      seleniteCatalog: "https://selenite.cc/resources/games.json",
-      seleniteAssets: "https://selenite.cc/"
+      seleniteFallbackWildcardHost: "https://gfdgd.sel.us-west-2.cloud-ip.cc/",
+      seleniteCatalogPath: "resources/games.json"
     };
     const GN_MATH_WILDCARD_TIMEOUT_MS = 45000;
   </script>
@@ -332,9 +332,8 @@
       {
         id: "selenite",
         name: "Selenite",
-        catalogUrl: HOSTS.seleniteCatalog,
-        hostPattern: HOSTS.seleniteWildcardPattern,
-        assetHost: HOSTS.seleniteAssets
+        catalogPath: HOSTS.seleniteCatalogPath,
+        hostPattern: HOSTS.seleniteWildcardPattern
       }
     ];
 
@@ -385,9 +384,11 @@
     }
 
     function gameUrl(source, path) {
-      const host = source.hostPattern
-        ? randomWildcardGameUrl(source.hostPattern, source.name)
-        : source.host;
+      const host = source.id === "selenite"
+        ? source.wildcardHost || (source.wildcardHost = randomWildcardGameUrl(source.hostPattern, source.name))
+        : source.hostPattern
+          ? randomWildcardGameUrl(source.hostPattern, source.name)
+          : source.host;
       return host.replace(/\/+$/, "") + "/" + path.split("/").map(encodeURIComponent).join("/");
     }
 
@@ -583,11 +584,42 @@
         }];
       }
 
-      if (source.catalogUrl) {
-        const catalogUrl = new URL(source.catalogUrl);
+      if (source.catalogUrl || source.catalogPath) {
+        const catalogUrl = source.catalogPath
+          ? new URL(gameUrl(source, source.catalogPath))
+          : new URL(source.catalogUrl);
         catalogUrl.searchParams.set("t", Date.now());
-        const response = await fetch(catalogUrl);
-        if (!response.ok) throw new Error(`${source.name}: catalog returned ${response.status}`);
+        const requestCatalog = async url => {
+          const controller = source.id === "selenite" ? new AbortController() : null;
+          const timeout = controller
+            ? window.setTimeout(() => controller.abort(), 30000)
+            : null;
+          try {
+            return await fetch(url, controller ? { signal: controller.signal } : undefined);
+          } finally {
+            if (timeout !== null) window.clearTimeout(timeout);
+          }
+        };
+        let response;
+        try {
+          response = await requestCatalog(catalogUrl);
+          if (!response.ok) throw new Error(`${source.name}: catalog returned ${response.status}`);
+        } catch (primaryError) {
+          if (source.id !== "selenite" || source.wildcardHost === HOSTS.seleniteFallbackWildcardHost) {
+            throw primaryError;
+          }
+          source.wildcardHost = HOSTS.seleniteFallbackWildcardHost;
+          const fallbackUrl = new URL(gameUrl(source, source.catalogPath));
+          fallbackUrl.searchParams.set("t", Date.now());
+          try {
+            response = await requestCatalog(fallbackUrl);
+          } catch (fallbackError) {
+            throw new Error(`${source.name}: randomized wildcard failed (${primaryError.message}); fallback wildcard failed (${fallbackError.message})`);
+          }
+          if (!response.ok) {
+            throw new Error(`${source.name}: randomized wildcard failed (${primaryError.message}); fallback wildcard returned ${response.status}`);
+          }
+        }
         const zones = await response.json();
         if (!Array.isArray(zones)) throw new Error(`${source.name}: catalog is not a list`);
         if (source.id === "selenite") {
@@ -612,7 +644,7 @@
               title,
               path,
               source,
-              coverUrl: imagePath ? gameUrl({ host: source.assetHost }, imagePath) : ""
+              coverUrl: imagePath ? gameUrl(source, imagePath) : ""
             }];
           });
           if (!seleniteGames.length) throw new Error(`${source.name}: catalog contains no playable games`);
@@ -834,7 +866,10 @@
           timeoutMs: 30000,
           retries: 1
         },
-        { url: seleniteGame?.coverUrl || HOSTS.seleniteCatalog }
+        {
+          url: seleniteGame?.coverUrl ||
+            `${HOSTS.seleniteFallbackWildcardHost}${HOSTS.seleniteCatalogPath}`
+        }
       ];
       sourceDetails.textContent = "Checking hosts…";
       const results = await Promise.all(hostTargets.map(target =>
