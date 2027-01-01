@@ -18,7 +18,6 @@
       gnMathWildcardPattern: "https://*.gn5.seahawks.cloud-ip.cc/",
       gnMathFallbackWildcardPattern: "https://*.gn3.seahawks.cloud-ip.cc/",
       gnMathCatalog: "https://cdn.jsdelivr.net/gh/freebuisness/assets@main/zones.json",
-      gnMathPractice: "https://genizy-math.vercel.app/",
       seleniteWildcardPattern: "https://*.sel.us-west-2.cloud-ip.cc/",
       seleniteFallbackWildcardHost: "https://gfdgd.sel.us-west-2.cloud-ip.cc/",
       seleniteCatalogPath: "resources/games.json"
@@ -322,12 +321,6 @@
         staticPageHost: HOSTS.gnMathSite,
         staticHost: HOSTS.gnMathFiles,
         coverHost: HOSTS.gnMathCovers
-      },
-      {
-        id: "gnMathPractice",
-        name: "GN Math Practice",
-        filterGroup: "gnMath",
-        launchUrl: HOSTS.gnMathPractice
       },
       {
         id: "selenite",
@@ -711,8 +704,7 @@
         ["selenite", 0],
         ["steakoffline", 1],
         ["steaksource", 2],
-        ["gnMath", 3],
-        ["gnMathPractice", 4]
+        ["gnMath", 3]
       ]);
       const seen = new Set();
       const result = [];
@@ -860,7 +852,6 @@
         },
         { url: gnMathGame ? gnMathGame.staticMirrors[0] : HOSTS.gnMathSite },
         { url: gnMathGame ? gnMathGame.cdnMirrorUrl : HOSTS.gnMathCatalog },
-        { url: HOSTS.gnMathPractice },
         {
           url: seleniteGame ? gameUrl(seleniteGame.source, seleniteGame.path) : randomWildcardGameUrl(HOSTS.seleniteWildcardPattern, "Selenite host check"),
           timeoutMs: 30000,
