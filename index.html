@@ -329,6 +329,12 @@
         hostPattern: HOSTS.seleniteWildcardPattern
       }
     ];
+    const SOURCE_PRIORITY = new Map([
+      ["selenite", 0],
+      ["steakoffline", 1],
+      ["steaksource", 2],
+      ["gnMath", 3]
+    ]);
 
     const grid = document.querySelector("#games");
     const status = document.querySelector("#status");
@@ -700,17 +706,11 @@
     }
 
     function uniqueGames(groups) {
-      const sourcePriority = new Map([
-        ["selenite", 0],
-        ["steakoffline", 1],
-        ["steaksource", 2],
-        ["gnMath", 3]
-      ]);
       const seen = new Set();
       const result = [];
       const candidates = groups.flat().sort((a, b) =>
-        (sourcePriority.get(a.source.id) ?? Number.MAX_SAFE_INTEGER) -
-        (sourcePriority.get(b.source.id) ?? Number.MAX_SAFE_INTEGER)
+        (SOURCE_PRIORITY.get(a.source.id) ?? Number.MAX_SAFE_INTEGER) -
+        (SOURCE_PRIORITY.get(b.source.id) ?? Number.MAX_SAFE_INTEGER)
       );
       for (const game of candidates) {
         const key = normalizedTitle(game.title);
@@ -941,7 +941,59 @@
       }
     }
 
+    async function startQuickLaunch(requestedName) {
+      if (!requestedName) {
+        playerMessage.textContent = "Add a game name after ?go=.";
+        return;
+      }
+
+      const failures = [];
+      const sourceResults = new Map(SOURCES.map(source => [
+        source.id,
+        loadSource(source).then(
+          games => ({ status: "fulfilled", games }),
+          reason => ({ status: "rejected", reason })
+        )
+      ]));
+      const orderedSources = [...SOURCES].sort((a, b) =>
+        (SOURCE_PRIORITY.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+        (SOURCE_PRIORITY.get(b.id) ?? Number.MAX_SAFE_INTEGER)
+      );
+      for (const source of orderedSources) {
+        const result = await sourceResults.get(source.id);
+        if (result.status === "rejected") {
+          console.error(result.reason);
+          failures.push(source.name);
+          continue;
+        }
+        const game = result.games.find(item => normalizedTitle(item.title) === normalizedTitle(requestedName));
+        if (game) {
+          launchGame(game);
+          return;
+        }
+      }
+      playerMessage.textContent = failures.length
+        ? `Could not load ${failures.join(", ")}; no match found for "${requestedName}".`
+        : `No game matches "${requestedName}".`;
+    }
+
     async function start() {
+      const parameters = new URLSearchParams(window.location.search);
+      if (parameters.has("go")) {
+        const requestedName = parameters.get("go") || "";
+        quickLaunchMode = true;
+        playingTitle.textContent = requestedName || "Quick launch";
+        playerBrand.textContent = "Powered by Steak Networks";
+        playerMessage.textContent = requestedName ? "Finding game…" : "Add a game name after ?go=.";
+        playerView.classList.add("quick-launch");
+        backButton.hidden = true;
+        launcherView.hidden = true;
+        playerView.hidden = false;
+        gameFrame.src = "about:blank";
+        await startQuickLaunch(requestedName);
+        return;
+      }
+
       const results = await Promise.allSettled(SOURCES.map(loadSource));
       const failures = [];
       const groups = results.map((result, index) => {
@@ -954,25 +1006,9 @@
       games = uniqueGames(groups);
       updateSourceFilterCounts();
       render();
-      let quickLaunchError = "";
-      const parameters = new URLSearchParams(window.location.search);
-      if (parameters.has("go")) {
-        const requestedName = parameters.get("go") || "";
-        const game = games.find(item => normalizedTitle(item.title) === normalizedTitle(requestedName));
-        if (game) {
-          quickLaunchMode = true;
-          launchGame(game);
-        } else {
-          quickLaunchError = requestedName
-            ? `No game matches "${requestedName}".`
-            : "Add a game name after ?go=.";
-          status.textContent = quickLaunchError;
-        }
-      }
       loadSteakofflineCovers()
         .then(coverCount => {
           if (coverCount) render();
-          if (quickLaunchError) status.textContent = quickLaunchError;
         })
         .catch(error => console.warn("Steakoffline cover images could not be loaded.", error));
       updateHostStatus();
