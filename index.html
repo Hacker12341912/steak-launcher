@@ -185,13 +185,14 @@
       flex-direction: column;
       background: #000;
     }
-    .player-view.quick-launch .player-bar { grid-template-columns: minmax(0, 1fr) minmax(120px, 1fr); }
+    .player-view.quick-launch .player-bar { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
     .player-view.quick-launch #playing-title { grid-column: 1; text-align: left; }
-    .player-view.quick-launch .player-actions { grid-column: 2; }
+    .player-view.quick-launch #player-brand { grid-column: 2; font-size: .75rem; }
+    .player-view.quick-launch .player-actions { grid-column: 3; }
     [hidden] { display: none !important; }
     .player-bar {
       display: grid;
-      grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr) minmax(120px, 1fr);
+      grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr) auto minmax(120px, 1fr);
       align-items: center;
       gap: 12px;
       min-height: 58px;
@@ -219,24 +220,11 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    #player-brand { color: var(--silver); font-size: .85rem; font-weight: 700; text-align: center; white-space: nowrap; }
     .player-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
     #player-message { color: var(--muted); font-size: .8rem; text-align: right; }
     .game-stage { position: relative; display: flex; flex: 1; min-height: 0; }
     .game-frame { width: 100%; height: 100%; border: 0; background: #000; }
-    .player-watermark {
-      position: absolute;
-      z-index: 1;
-      top: 50%;
-      left: 50%;
-      color: rgba(255, 255, 255, .36);
-      font-size: clamp(1.5rem, 5vw, 3.5rem);
-      font-weight: 900;
-      letter-spacing: .04em;
-      pointer-events: none;
-      text-shadow: 0 2px 12px rgba(0, 0, 0, .8);
-      transform: translate(-50%, -50%);
-      white-space: nowrap;
-    }
     .game-stage:fullscreen { width: 100vw; height: 100vh; background: #000; }
     @media (max-width: 600px) {
       .shell { width: min(100% - 28px, 1280px); }
@@ -244,7 +232,7 @@
       .brand-mark { width: 46px; height: 46px; border-radius: 13px; }
       .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
       .card-info { min-height: 88px; padding: 11px; }
-      .player-bar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 7px; padding-inline: 8px; }
+      .player-bar { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 7px; padding-inline: 8px; }
       .player-button { padding-inline: 9px; }
       #player-message { display: none; }
     }
@@ -287,6 +275,7 @@
     <div class="player-bar">
       <button id="back-button" class="player-button" type="button" aria-label="Back to games">← Back</button>
       <span id="playing-title"></span>
+      <span id="player-brand"></span>
       <div class="player-actions">
         <span id="player-message" role="status" aria-live="polite"></span>
         <button id="fullscreen-button" class="player-button" type="button">⛶ Fullscreen</button>
@@ -294,7 +283,6 @@
     </div>
     <div id="game-stage" class="game-stage">
       <iframe id="game-frame" class="game-frame" title="Game" allow="autoplay; fullscreen; gamepad" allowfullscreen></iframe>
-      <span class="player-watermark" aria-hidden="true">Steak Networks</span>
     </div>
   </section>
 
@@ -351,6 +339,7 @@
     const gameStage = document.querySelector("#game-stage");
     const gameFrame = document.querySelector("#game-frame");
     const playingTitle = document.querySelector("#playing-title");
+    const playerBrand = document.querySelector("#player-brand");
     const playerMessage = document.querySelector("#player-message");
     const fullscreenButton = document.querySelector("#fullscreen-button");
     const backButton = document.querySelector("#back-button");
@@ -517,6 +506,7 @@
       gameBlobUrl = url.startsWith("blob:") ? url : "";
       gameLoadId += 1;
       playingTitle.textContent = title;
+      playerBrand.textContent = quickLaunchMode ? "Powered by Steak Networks" : "Steak Networks";
       playerMessage.textContent = "";
       gameFrame.title = title;
       playerView.classList.toggle("quick-launch", quickLaunchMode);
