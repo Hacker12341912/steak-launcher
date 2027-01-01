@@ -15,7 +15,8 @@
       gnMathSite: "https://genizymath.github.io/",
       gnMathFiles: "https://cdn.jsdelivr.net/gh/freebuisness/html@main/",
       gnMathCovers: "https://cdn.jsdelivr.net/gh/freebuisness/covers@main/",
-      gnMathWildcardPattern: "https://*.gn.us-west-2.cloud-ip.cc/",
+      gnMathWildcardPattern: "https://*.gn5.seahawks.cloud-ip.cc/",
+      gnMathFallbackWildcardPattern: "https://*.gn3.seahawks.cloud-ip.cc/",
       gnMathCatalog: "https://cdn.jsdelivr.net/gh/freebuisness/assets@main/zones.json",
       gnMathPractice: "https://genizy-math.vercel.app/",
       seleniteWildcardPattern: "https://*.sel.us-west-2.cloud-ip.cc/",
@@ -347,7 +348,7 @@
     let gameLoadId = 0;
     let gameBlobUrl = "";
     let quickLaunchMode = false;
-    let gnMathArtworkHost;
+    let gnMathArtworkHosts = [];
     let gnMathArtworkHostFailed = false;
 
     function titleFromPath(path, sourceId) {
@@ -381,18 +382,21 @@
       return host.replace(/\/+$/, "") + "/" + path.split("/").map(encodeURIComponent).join("/");
     }
 
-    function gnMathArtworkUrl(path) {
-      if (gnMathArtworkHostFailed) return "";
-      if (!gnMathArtworkHost) {
+    function gnMathArtworkUrls(path) {
+      if (gnMathArtworkHostFailed) return [];
+      if (!gnMathArtworkHosts.length) {
         try {
-          gnMathArtworkHost = randomWildcardGameUrl(HOSTS.gnMathWildcardPattern, "GN Math artwork");
+          gnMathArtworkHosts = [
+            randomWildcardGameUrl(HOSTS.gnMathWildcardPattern, "GN Math artwork"),
+            randomWildcardGameUrl(HOSTS.gnMathFallbackWildcardPattern, "GN Math artwork")
+          ];
         } catch (error) {
           gnMathArtworkHostFailed = true;
           console.warn("Could not generate the GN Math artwork host.", error);
-          return "";
+          return [];
         }
       }
-      return gameUrl({ host: gnMathArtworkHost }, path);
+      return gnMathArtworkHosts.map(host => gameUrl({ host }, path));
     }
 
     function randomWildcardGameUrl(pattern, name) {
@@ -427,16 +431,22 @@
     }
 
     function launchGnMathGame(game) {
-      const wildcardUrl = gameUrl(game.source, game.path);
+      const wildcardUrls = [
+        gameUrl(game.source, game.path),
+        gameUrl({ hostPattern: HOSTS.gnMathFallbackWildcardPattern, name: game.source.name }, game.path)
+      ];
       openGame("about:blank", game.title);
       const requestId = gameLoadId;
       playerMessage.textContent = "Checking GN Math hosts…";
-      tryGnMathTargets(game, wildcardUrl, requestId);
+      tryGnMathTargets(game, wildcardUrls, requestId);
     }
 
-    async function tryGnMathTargets(game, wildcardUrl, requestId) {
+    async function tryGnMathTargets(game, wildcardUrls, requestId) {
       const targets = [
-        { url: wildcardUrl, name: "randomized GN Math host" },
+        ...wildcardUrls.map((url, index) => ({
+          url,
+          name: `randomized GN Math host ${index + 1}`
+        })),
         ...game.staticMirrors.map((url, index) => ({
           url,
           name: `GN Math static mirror ${index + 1}`
@@ -764,14 +774,18 @@
       }
     }
 
-    async function checkHostAvailable(url) {
+    async function checkHostAvailable(url, timeoutMs = 6000, retries = 0) {
       const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 6000);
+      const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
       try {
         const response = await fetch(url, { method: "HEAD", cache: "no-store", signal: controller.signal });
         return response.ok;
       } catch (error) {
         console.warn(`Host availability check failed for ${url}.`, error);
+        if (retries > 0) {
+          await new Promise(resolve => window.setTimeout(resolve, 1000));
+          return checkHostAvailable(url, timeoutMs, retries - 1);
+        }
         return false;
       } finally {
         window.clearTimeout(timeout);
@@ -782,16 +796,23 @@
       const gnMathGame = games.find(game => game.source.id === "gnMath");
       const seleniteGame = games.find(game => game.source.id === "selenite");
       const hostTargets = [
-        HOSTS.steakoffline,
-        gnMathGame ? gameUrl(gnMathGame.source, gnMathGame.path) : randomWildcardGameUrl(HOSTS.gnMathWildcardPattern, "GN Math host check"),
-        gnMathGame ? gnMathGame.staticMirrors[0] : HOSTS.gnMathSite,
-        gnMathGame ? gnMathGame.cdnMirrorUrl : HOSTS.gnMathCatalog,
-        HOSTS.gnMathPractice,
-        seleniteGame ? gameUrl(seleniteGame.source, seleniteGame.path) : randomWildcardGameUrl(HOSTS.seleniteWildcardPattern, "Selenite host check"),
-        seleniteGame?.coverUrl || HOSTS.seleniteCatalog
+        { url: HOSTS.steakoffline },
+        { url: gnMathGame ? gameUrl(gnMathGame.source, gnMathGame.path) : randomWildcardGameUrl(HOSTS.gnMathWildcardPattern, "GN Math host check") },
+        { url: gnMathGame ? gameUrl({ hostPattern: HOSTS.gnMathFallbackWildcardPattern, name: gnMathGame.source.name }, gnMathGame.path) : randomWildcardGameUrl(HOSTS.gnMathFallbackWildcardPattern, "GN Math fallback host check") },
+        { url: gnMathGame ? gnMathGame.staticMirrors[0] : HOSTS.gnMathSite },
+        { url: gnMathGame ? gnMathGame.cdnMirrorUrl : HOSTS.gnMathCatalog },
+        { url: HOSTS.gnMathPractice },
+        {
+          url: seleniteGame ? gameUrl(seleniteGame.source, seleniteGame.path) : randomWildcardGameUrl(HOSTS.seleniteWildcardPattern, "Selenite host check"),
+          timeoutMs: 30000,
+          retries: 1
+        },
+        { url: seleniteGame?.coverUrl || HOSTS.seleniteCatalog }
       ];
       sourceDetails.textContent = "Checking hosts…";
-      const results = await Promise.all(hostTargets.map(checkHostAvailable));
+      const results = await Promise.all(hostTargets.map(target =>
+        checkHostAvailable(target.url, target.timeoutMs, target.retries)
+      ));
       sourceDetails.textContent = `${results.filter(Boolean).length} of ${hostTargets.length} hosts available`;
     }
 
@@ -829,11 +850,15 @@
           image.className = "cover-image";
           image.alt = "";
           image.loading = "lazy";
-          const wildcardUrl = game.coverPath ? gnMathArtworkUrl(game.coverPath) : "";
-          const fallbackUrl = game.coverUrl || wildcardUrl || game.coverFallbackUrl;
+          const wildcardUrls = game.coverPath ? gnMathArtworkUrls(game.coverPath) : [];
+          let nextWildcardIndex = game.coverUrl ? 0 : 1;
+          const fallbackUrl = game.coverUrl || wildcardUrls[0] || game.coverFallbackUrl;
           image.addEventListener("load", () => cover.classList.add("has-image"));
           image.addEventListener("error", () => {
-            if (wildcardUrl && game.coverFallbackUrl && image.dataset.fallbackUsed !== "true") {
+            if (nextWildcardIndex < wildcardUrls.length) {
+              image.src = wildcardUrls[nextWildcardIndex];
+              nextWildcardIndex += 1;
+            } else if (game.coverFallbackUrl && image.dataset.fallbackUsed !== "true") {
               image.dataset.fallbackUsed = "true";
               image.src = game.coverFallbackUrl;
             } else {

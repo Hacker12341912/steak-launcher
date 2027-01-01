@@ -10,7 +10,7 @@ A single-page, Seahawks-themed launcher that discovers HTML games from:
 
 It searches by title, excludes the source launchers and external links, and removes duplicates by comparing case-insensitive titles with whitespace ignored. When sources contain the same title, Selenite is preferred, followed by Steakoffline, Steaksource, and GN Math. Steaksource's leading `cl` filename prefix is removed from displayed titles.
 
-Every game opens directly in the launcher's player with Back and Fullscreen controls; game URLs are not shown or opened in a separate tab. The player bar shows “Steak Networks” beside the game title during normal launches, and “Powered by Steak Networks” centered in the bar for `?go=gamename` quick launches. Quick launches hide the Back button; game name matching ignores case and spaces. GN Math games try a randomized wildcard host, then the static `/iframe/{game-file}` route, and finally the CDN HTML mirror loaded as HTML with a base URL for relative assets. Selenite games load standalone `resources/semag/{directory}/index.html` files from a randomized `*.sel.us-west-2.cloud-ip.cc` host; their catalog and cover paths come from the official Selenite repository. Search includes a source filter for Steakoffline, Steaksource, GN Math, and Selenite, with game counts in the dropdown. The `[!] COMMENTS` placeholder is excluded. The toolbar shows the number of available hosts. GN Math artwork tries the wildcard first and falls back to CDN covers. Steakoffline tile images are loaded from the configured `detailed-art` cover archive; Steaksource cards use generated Seahawks-colored artwork. Repository links are omitted from the page footer.
+Every game opens directly in the launcher's player with Back and Fullscreen controls; game URLs are not shown or opened in a separate tab. The player bar shows “Steak Networks” beside the game title during normal launches, and “Powered by Steak Networks” centered in the bar for `?go=gamename` quick launches. Quick launches hide the Back button; game name matching ignores case and spaces. GN Math games try randomized subdomains on both configured wildcard hosts, then the static `/iframe/{game-file}` route, and finally the CDN HTML mirror loaded as HTML with a base URL for relative assets. Selenite games load standalone `resources/semag/{directory}/index.html` files from a randomized `*.sel.us-west-2.cloud-ip.cc` host; their catalog and cover paths come from the official Selenite repository. Search includes a source filter for Steakoffline, Steaksource, GN Math, and Selenite, with game counts in the dropdown. The `[!] COMMENTS` placeholder is excluded. The toolbar shows the number of available hosts. GN Math artwork tries both wildcard hosts before falling back to CDN covers. Steakoffline tile images are loaded from the configured `detailed-art` cover archive; Steaksource cards use generated Seahawks-colored artwork. Repository links are omitted from the page footer.
 
 ## Change hosting URLs
 
@@ -25,7 +25,8 @@ const HOSTS = {
   gnMathSite: "https://genizymath.github.io/",
   gnMathFiles: "https://cdn.jsdelivr.net/gh/freebuisness/html@main/",
   gnMathCovers: "https://cdn.jsdelivr.net/gh/freebuisness/covers@main/",
-  gnMathWildcardPattern: "https://*.gn.us-west-2.cloud-ip.cc/",
+  gnMathWildcardPattern: "https://*.gn5.seahawks.cloud-ip.cc/",
+  gnMathFallbackWildcardPattern: "https://*.gn3.seahawks.cloud-ip.cc/",
   gnMathCatalog: "https://cdn.jsdelivr.net/gh/freebuisness/assets@main/zones.json",
   gnMathPractice: "https://genizy-math.vercel.app/",
   seleniteWildcardPattern: "https://*.sel.us-west-2.cloud-ip.cc/",
@@ -34,7 +35,7 @@ const HOSTS = {
 };
 ```
 
-All service URLs and host roots are centralized in the `HOSTS` object at the beginning of `index.html`. The launcher discovers file names through the GitHub API. GN Math titles and file paths come from its shared JSON catalog; game cards try the randomized wildcard first, then the static `/iframe/{game-file}` endpoint, and finally the CDN HTML file as a text/html Blob. GN Math artwork is also tried on the wildcard, with cover images falling back to the configured CDN. The practice page opens in the same in-page player. Change the `*` in `HOSTS.gnMathWildcardPattern` to adjust the randomized GN Math host pattern.
+All service URLs and host roots are centralized in the `HOSTS` object at the beginning of `index.html`. The launcher discovers file names through the GitHub API. GN Math titles and file paths come from its shared JSON catalog; game cards try both randomized wildcard hosts, then the static `/iframe/{game-file}` endpoint, and finally the CDN HTML file as a text/html Blob. GN Math artwork is also tried on both wildcard hosts, with cover images falling back to the configured CDN. The practice page opens in the same in-page player. Change the `*` in either GN Math wildcard pattern to adjust the randomized host patterns.
 
 ## Publish
 
