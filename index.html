@@ -20,8 +20,8 @@
       gnMathCatalog: "https://cdn.jsdelivr.net/gh/freebuisness/assets@main/zones.json",
       gnMathPractice: "https://genizy-math.vercel.app/",
       seleniteWildcardPattern: "https://*.sel.us-west-2.cloud-ip.cc/",
-      seleniteCatalog: "https://raw.githubusercontent.com/selenite-cc/selenite-old/main/games.json",
-      seleniteAssets: "https://raw.githubusercontent.com/selenite-cc/selenite-old/main/"
+      seleniteCatalog: "https://selenite.cc/resources/games.json",
+      seleniteAssets: "https://selenite.cc/"
     };
     const GN_MATH_WILDCARD_TIMEOUT_MS = 45000;
   </script>
@@ -353,6 +353,7 @@
     const fullscreenButton = document.querySelector("#fullscreen-button");
     const backButton = document.querySelector("#back-button");
     let games = [];
+    let sourceCatalogCounts = new Map();
     let gameLoadId = 0;
     let gameBlobUrl = "";
     let quickLaunchMode = false;
@@ -592,8 +593,9 @@
         if (source.id === "selenite") {
           const seenDirectories = new Set();
           const seleniteGames = zones.flatMap(entry => {
-            if (typeof entry?.name !== "string" || typeof entry.directory !== "string" ||
-                !/^[a-z0-9._-]+$/i.test(entry.directory) || entry.directory === "." || entry.directory === "..") {
+            const directory = typeof entry?.directory === "string" ? entry.directory.split("/") : [];
+            if (typeof entry?.name !== "string" || !directory.length || entry.directory.includes("\\") ||
+                directory.some(segment => !/^[a-z0-9._-]+$/i.test(segment) || segment === "." || segment === "..")) {
               return [];
             }
             const title = entry.name.trim();
@@ -603,8 +605,8 @@
             const imagePath = typeof entry.image === "string" &&
               !entry.image.includes("\\") &&
               !entry.image.split("/").some(segment => !segment || segment === "." || segment === "..") &&
-              /\.(?:jpe?g|png|webp|avif|svg|ico)$/i.test(entry.image)
-              ? `${entry.directory}/${entry.image}`
+              /\.(?:jpe?g|png|webp|avif|svg|ico|bmp|gif)$/i.test(entry.image)
+              ? `resources/semag/${entry.directory}/${entry.image}`
               : "";
             return [{
               title,
@@ -673,10 +675,18 @@
     }
 
     function uniqueGames(groups) {
+      const sourcePriority = new Map([
+        ["selenite", 0],
+        ["steakoffline", 1],
+        ["steaksource", 2],
+        ["gnMath", 3],
+        ["gnMathPractice", 4]
+      ]);
       const seen = new Set();
       const result = [];
       const candidates = groups.flat().sort((a, b) =>
-        Number(b.source.id === "selenite") - Number(a.source.id === "selenite")
+        (sourcePriority.get(a.source.id) ?? Number.MAX_SAFE_INTEGER) -
+        (sourcePriority.get(b.source.id) ?? Number.MAX_SAFE_INTEGER)
       );
       for (const game of candidates) {
         const key = normalizedTitle(game.title);
@@ -778,6 +788,8 @@
       for (const option of sourceFilter.options) {
         const count = option.value === "all"
           ? games.length
+          : option.value === "selenite"
+            ? sourceCatalogCounts.get("selenite") || 0
           : games.filter(game => (game.source.filterGroup || game.source.id) === option.value).length;
         option.textContent = `${option.dataset.label || "All sources"} (${count})`;
       }
@@ -912,6 +924,7 @@
         failures.push(SOURCES[index].name);
         return [];
       });
+      sourceCatalogCounts = new Map(SOURCES.map((source, index) => [source.id, groups[index].length]));
       games = uniqueGames(groups);
       updateSourceFilterCounts();
       render();
