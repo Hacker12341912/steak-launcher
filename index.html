@@ -23,6 +23,7 @@
       seleniteCatalog: "https://raw.githubusercontent.com/selenite-cc/selenite-old/main/games.json",
       seleniteAssets: "https://raw.githubusercontent.com/selenite-cc/selenite-old/main/"
     };
+    const GN_MATH_WILDCARD_TIMEOUT_MS = 45000;
   </script>
   <style>
     :root {
@@ -426,11 +427,11 @@
           return;
         }
         if (game.source.hostPattern) {
-          openGame(gameUrl(game.source, game.path), game.title, game.source.name);
+          openGame(gameUrl(game.source, game.path), game.title);
           return;
         }
         const url = game.launchUrl || gameUrl(game.source, game.path);
-        openGame(url, game.title, game.source.name);
+        openGame(url, game.title);
       } catch (error) {
         console.error(`Could not launch ${game.title}.`, error);
         status.textContent = error.message || `Could not launch ${game.title}.`;
@@ -444,7 +445,7 @@
       ];
       openGame("about:blank", game.title);
       const requestId = gameLoadId;
-      playerMessage.textContent = "Loading may take a while… · GN Math";
+      playerMessage.textContent = "Loading may take a while…";
       tryGnMathTargets(game, wildcardUrls, requestId);
     }
 
@@ -452,28 +453,28 @@
       const targets = [
         ...wildcardUrls.map((url, index) => ({
           url,
-          name: `GN Math · GN${index === 0 ? "5" : "3"}`,
-          timeoutMs: 30000
+          name: index === 0 ? "primary wildcard" : "fallback wildcard",
+          timeoutMs: GN_MATH_WILDCARD_TIMEOUT_MS
         })),
         ...game.staticMirrors.map((url, index) => ({
           url,
-          name: `GN Math · static ${index + 1}`
+          name: index === 0 ? "static host" : `static host ${index + 1}`
         }))
       ];
       for (const target of targets) {
         if (requestId !== gameLoadId) return;
-        playerMessage.textContent = "Loading may take a while… · GN Math";
+        playerMessage.textContent = "Loading may take a while…";
         if (await tryGameUrl(target.url, target.name, target.timeoutMs)) {
           if (requestId !== gameLoadId) return;
           gameFrame.src = target.url;
-          playerMessage.textContent = `Source: ${target.name}`;
+          playerMessage.textContent = `Fetched via ${target.name}`;
           return;
         }
       }
       if (requestId !== gameLoadId) return;
 
       try {
-        playerMessage.textContent = "Loading may take a while… · GN Math";
+        playerMessage.textContent = "Loading may take a while…";
         const controller = new AbortController();
         const timeout = window.setTimeout(() => controller.abort(), 20000);
         let html;
@@ -496,7 +497,7 @@
           URL.revokeObjectURL(blobUrl);
           return;
         }
-        openGame(blobUrl, game.title, "GN Math · CDN");
+        openGame(blobUrl, game.title, "Fetched via CDN mirror");
       } catch (error) {
         if (requestId !== gameLoadId) return;
         console.error(`All GN Math mirrors failed for ${game.title}.`, error);
@@ -519,13 +520,13 @@
       }
     }
 
-    function openGame(url, title, sourceName = "") {
+    function openGame(url, title, statusMessage = "") {
       if (gameBlobUrl && gameBlobUrl !== url) URL.revokeObjectURL(gameBlobUrl);
       gameBlobUrl = url.startsWith("blob:") ? url : "";
       gameLoadId += 1;
       playingTitle.textContent = title;
       playerBrand.textContent = quickLaunchMode ? "Powered by Steak Networks" : "Steak Networks";
-      playerMessage.textContent = sourceName ? `Source: ${sourceName}` : "";
+      playerMessage.textContent = statusMessage;
       gameFrame.title = title;
       playerView.classList.toggle("quick-launch", quickLaunchMode);
       backButton.hidden = quickLaunchMode;
@@ -807,11 +808,11 @@
         { url: HOSTS.steakoffline },
         {
           url: gnMathGame ? gameUrl(gnMathGame.source, gnMathGame.path) : randomWildcardGameUrl(HOSTS.gnMathWildcardPattern, "GN Math host check"),
-          timeoutMs: 30000
+          timeoutMs: GN_MATH_WILDCARD_TIMEOUT_MS
         },
         {
           url: gnMathGame ? gameUrl({ hostPattern: HOSTS.gnMathFallbackWildcardPattern, name: gnMathGame.source.name }, gnMathGame.path) : randomWildcardGameUrl(HOSTS.gnMathFallbackWildcardPattern, "GN Math fallback host check"),
-          timeoutMs: 30000
+          timeoutMs: GN_MATH_WILDCARD_TIMEOUT_MS
         },
         { url: gnMathGame ? gnMathGame.staticMirrors[0] : HOSTS.gnMathSite },
         { url: gnMathGame ? gnMathGame.cdnMirrorUrl : HOSTS.gnMathCatalog },
