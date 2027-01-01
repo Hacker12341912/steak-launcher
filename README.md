@@ -5,11 +5,12 @@ A single-page, Seahawks-themed launcher that discovers HTML games from:
 - [Steakoffline](https://github.com/Hacker12341912/Offline-HTML-Games-Pack)
 - [steaksource](https://github.com/Hacker12341912/steaksource)
 - The shared GN Math zone catalog used by [mathematics.html](https://s3.amazonaws.com/prageru-server/mathematics.html) and [Genizymath](https://genizymath.github.io/index.html)
+- The official Selenite catalog and games from [selenite-cc/selenite-old](https://github.com/selenite-cc/selenite-old)
 - The standalone [GN Math Practice](https://genizy-math.vercel.app/) page
 
-It searches by title, excludes the source launchers and external links, and removes duplicates by comparing case-insensitive titles with whitespace ignored. When sources contain the same title, Steakoffline is preferred, followed by Steaksource and GN Math. Steaksource's leading `cl` filename prefix is removed from displayed titles.
+It searches by title, excludes the source launchers and external links, and removes duplicates by comparing case-insensitive titles with whitespace ignored. When sources contain the same title, Selenite is preferred, followed by Steakoffline, Steaksource, and GN Math. Steaksource's leading `cl` filename prefix is removed from displayed titles.
 
-Every game opens inside the launcher's player with Back and Fullscreen controls; game URLs are not shown or opened in a separate tab. GN Math games try a randomized wildcard host, then the static `/iframe/{game-file}` route, and finally the CDN HTML mirror loaded as HTML with a base URL for relative assets. Search includes a source filter for Steakoffline, Steaksource, and GN Math, with game counts in the dropdown. The `[!] COMMENTS` placeholder is excluded. The toolbar shows host availability as `X of 5 hosts available`. GN Math artwork tries the wildcard first and falls back to CDN covers. Steakoffline tile images are loaded from the configured `detailed-art` cover archive; Steaksource cards use generated Seahawks-colored artwork. Repository links are omitted from the page footer.
+Every game opens directly in the launcher's player with Back and Fullscreen controls; game URLs are not shown or opened in a separate tab. The player has a centered Steak Networks watermark. Add `?go=gamename` to the launcher URL to open a matching game directly without the Back button; the game name match ignores case and spaces. GN Math games try a randomized wildcard host, then the static `/iframe/{game-file}` route, and finally the CDN HTML mirror loaded as HTML with a base URL for relative assets. Selenite games load standalone `resources/semag/{directory}/index.html` files from a randomized `*.sel.us-west-2.cloud-ip.cc` host; their catalog and cover paths come from the official Selenite repository. Search includes a source filter for Steakoffline, Steaksource, GN Math, and Selenite, with game counts in the dropdown. The `[!] COMMENTS` placeholder is excluded. The toolbar shows the number of available hosts. GN Math artwork tries the wildcard first and falls back to CDN covers. Steakoffline tile images are loaded from the configured `detailed-art` cover archive; Steaksource cards use generated Seahawks-colored artwork. Repository links are omitted from the page footer.
 
 ## Change hosting URLs
 
@@ -21,12 +22,15 @@ const HOSTS = {
   steaksource: "https://cdn.jsdelivr.net/gh/Hacker12341912/steaksource@main/",
   steakoffline: "https://cdn.jsdelivr.net/gh/Hacker12341912/Offline-HTML-Games-Pack@master/",
   steakofflineCovers: "https://cdn.jsdelivr.net/npm/detailed-art/coversv5.zip",
-  gnMathWildcardPattern: "https://*.gn.us-west-2.cloud-ip.cc/",
-  gnMathCatalog: "https://cdn.jsdelivr.net/gh/freebuisness/assets@main/zones.json",
   gnMathSite: "https://genizymath.github.io/",
   gnMathFiles: "https://cdn.jsdelivr.net/gh/freebuisness/html@main/",
   gnMathCovers: "https://cdn.jsdelivr.net/gh/freebuisness/covers@main/",
-  gnMathPractice: "https://genizy-math.vercel.app/"
+  gnMathWildcardPattern: "https://*.gn.us-west-2.cloud-ip.cc/",
+  gnMathCatalog: "https://cdn.jsdelivr.net/gh/freebuisness/assets@main/zones.json",
+  gnMathPractice: "https://genizy-math.vercel.app/",
+  seleniteWildcardPattern: "https://*.sel.us-west-2.cloud-ip.cc/",
+  seleniteCatalog: "https://raw.githubusercontent.com/selenite-cc/selenite-old/main/games.json",
+  seleniteAssets: "https://raw.githubusercontent.com/selenite-cc/selenite-old/main/"
 };
 ```
 

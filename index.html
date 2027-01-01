@@ -12,12 +12,15 @@
       steaksource: "https://hacker12341912.github.io/steaksource/",
       steakoffline: "https://hacker12341912.github.io/Offline-HTML-Games-Pack/",
       steakofflineCovers: "https://cdn.jsdelivr.net/npm/detailed-art/coversv5.zip",
-      gnMathWildcardPattern: "https://*.gn.us-west-2.cloud-ip.cc/",
-      gnMathCatalog: "https://cdn.jsdelivr.net/gh/freebuisness/assets@main/zones.json",
       gnMathSite: "https://genizymath.github.io/",
       gnMathFiles: "https://cdn.jsdelivr.net/gh/freebuisness/html@main/",
       gnMathCovers: "https://cdn.jsdelivr.net/gh/freebuisness/covers@main/",
-      gnMathPractice: "https://genizy-math.vercel.app/"
+      gnMathWildcardPattern: "https://*.gn.us-west-2.cloud-ip.cc/",
+      gnMathCatalog: "https://cdn.jsdelivr.net/gh/freebuisness/assets@main/zones.json",
+      gnMathPractice: "https://genizy-math.vercel.app/",
+      seleniteWildcardPattern: "https://*.sel.us-west-2.cloud-ip.cc/",
+      seleniteCatalog: "https://raw.githubusercontent.com/selenite-cc/selenite-old/main/games.json",
+      seleniteAssets: "https://raw.githubusercontent.com/selenite-cc/selenite-old/main/"
     };
   </script>
   <style>
@@ -182,6 +185,9 @@
       flex-direction: column;
       background: #000;
     }
+    .player-view.quick-launch .player-bar { grid-template-columns: minmax(0, 1fr) minmax(120px, 1fr); }
+    .player-view.quick-launch #playing-title { grid-column: 1; text-align: left; }
+    .player-view.quick-launch .player-actions { grid-column: 2; }
     [hidden] { display: none !important; }
     .player-bar {
       display: grid;
@@ -215,8 +221,23 @@
     }
     .player-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
     #player-message { color: var(--muted); font-size: .8rem; text-align: right; }
-    .game-frame { width: 100%; flex: 1; min-height: 0; border: 0; background: #000; }
-    .game-frame:fullscreen { width: 100vw; height: 100vh; background: #000; }
+    .game-stage { position: relative; display: flex; flex: 1; min-height: 0; }
+    .game-frame { width: 100%; height: 100%; border: 0; background: #000; }
+    .player-watermark {
+      position: absolute;
+      z-index: 1;
+      top: 50%;
+      left: 50%;
+      color: rgba(255, 255, 255, .36);
+      font-size: clamp(1.5rem, 5vw, 3.5rem);
+      font-weight: 900;
+      letter-spacing: .04em;
+      pointer-events: none;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, .8);
+      transform: translate(-50%, -50%);
+      white-space: nowrap;
+    }
+    .game-stage:fullscreen { width: 100vw; height: 100vh; background: #000; }
     @media (max-width: 600px) {
       .shell { width: min(100% - 28px, 1280px); }
       header { padding-top: 30px; }
@@ -252,6 +273,7 @@
           <option value="steakoffline" data-label="Steakoffline">Steakoffline</option>
           <option value="steaksource" data-label="Steaksource">Steaksource</option>
           <option value="gnMath" data-label="GN Math">GN Math</option>
+          <option value="selenite" data-label="Selenite">Selenite</option>
         </select>
         <span id="status" class="status" role="status" aria-live="polite">Loading games…</span>
       </div>
@@ -270,7 +292,10 @@
         <button id="fullscreen-button" class="player-button" type="button">⛶ Fullscreen</button>
       </div>
     </div>
-    <iframe id="game-frame" class="game-frame" title="Game" allow="autoplay; fullscreen; gamepad" allowfullscreen></iframe>
+    <div id="game-stage" class="game-stage">
+      <iframe id="game-frame" class="game-frame" title="Game" allow="autoplay; fullscreen; gamepad" allowfullscreen></iframe>
+      <span class="player-watermark" aria-hidden="true">Steak Networks</span>
+    </div>
   </section>
 
   <script>
@@ -306,6 +331,13 @@
         name: "GN Math Practice",
         filterGroup: "gnMath",
         launchUrl: HOSTS.gnMathPractice
+      },
+      {
+        id: "selenite",
+        name: "Selenite",
+        catalogUrl: HOSTS.seleniteCatalog,
+        hostPattern: HOSTS.seleniteWildcardPattern,
+        assetHost: HOSTS.seleniteAssets
       }
     ];
 
@@ -316,13 +348,16 @@
     const sourceDetails = document.querySelector("#source-details");
     const launcherView = document.querySelector("#launcher-view");
     const playerView = document.querySelector("#player-view");
+    const gameStage = document.querySelector("#game-stage");
     const gameFrame = document.querySelector("#game-frame");
     const playingTitle = document.querySelector("#playing-title");
     const playerMessage = document.querySelector("#player-message");
     const fullscreenButton = document.querySelector("#fullscreen-button");
+    const backButton = document.querySelector("#back-button");
     let games = [];
     let gameLoadId = 0;
     let gameBlobUrl = "";
+    let quickLaunchMode = false;
     let gnMathArtworkHost;
     let gnMathArtworkHostFailed = false;
 
@@ -386,8 +421,12 @@
 
     function launchGame(game) {
       try {
-        if (game.source.hostPattern) {
+        if (game.source.id === "gnMath") {
           launchGnMathGame(game);
+          return;
+        }
+        if (game.source.hostPattern) {
+          openGame(gameUrl(game.source, game.path), game.title);
           return;
         }
         const url = game.launchUrl || gameUrl(game.source, game.path);
@@ -480,6 +519,8 @@
       playingTitle.textContent = title;
       playerMessage.textContent = "";
       gameFrame.title = title;
+      playerView.classList.toggle("quick-launch", quickLaunchMode);
+      backButton.hidden = quickLaunchMode;
       gameFrame.src = url;
       launcherView.hidden = true;
       playerView.hidden = false;
@@ -494,6 +535,9 @@
         }
       }
       gameLoadId += 1;
+      quickLaunchMode = false;
+      backButton.hidden = false;
+      playerView.classList.remove("quick-launch");
       gameFrame.src = "about:blank";
       if (gameBlobUrl) {
         URL.revokeObjectURL(gameBlobUrl);
@@ -509,8 +553,8 @@
       try {
         if (document.fullscreenElement) {
           await document.exitFullscreen();
-        } else if (typeof gameFrame.requestFullscreen === "function") {
-          await gameFrame.requestFullscreen();
+        } else if (typeof gameStage.requestFullscreen === "function") {
+          await gameStage.requestFullscreen();
         } else {
           throw new Error("Fullscreen is not supported by this browser.");
         }
@@ -536,6 +580,33 @@
         if (!response.ok) throw new Error(`${source.name}: catalog returned ${response.status}`);
         const zones = await response.json();
         if (!Array.isArray(zones)) throw new Error(`${source.name}: catalog is not a list`);
+        if (source.id === "selenite") {
+          const seenDirectories = new Set();
+          const seleniteGames = zones.flatMap(entry => {
+            if (typeof entry?.name !== "string" || typeof entry.directory !== "string" ||
+                !/^[a-z0-9._-]+$/i.test(entry.directory) || entry.directory === "." || entry.directory === "..") {
+              return [];
+            }
+            const title = entry.name.trim();
+            if (!title || isExcludedGameTitle(title) || seenDirectories.has(entry.directory.toLowerCase())) return [];
+            seenDirectories.add(entry.directory.toLowerCase());
+            const path = `resources/semag/${entry.directory}/index.html`;
+            const imagePath = typeof entry.image === "string" &&
+              !entry.image.includes("\\") &&
+              !entry.image.split("/").some(segment => !segment || segment === "." || segment === "..") &&
+              /\.(?:jpe?g|png|webp|avif|svg|ico)$/i.test(entry.image)
+              ? `${entry.directory}/${entry.image}`
+              : "";
+            return [{
+              title,
+              path,
+              source,
+              coverUrl: imagePath ? gameUrl({ host: source.assetHost }, imagePath) : ""
+            }];
+          });
+          if (!seleniteGames.length) throw new Error(`${source.name}: catalog contains no playable games`);
+          return seleniteGames;
+        }
         const htmlPrefix = "{HTML_URL}/";
         const coverPrefix = "{COVER_URL}/";
         const seenPaths = new Set();
@@ -595,7 +666,10 @@
     function uniqueGames(groups) {
       const seen = new Set();
       const result = [];
-      for (const game of groups.flat()) {
+      const candidates = groups.flat().sort((a, b) =>
+        Number(b.source.id === "selenite") - Number(a.source.id === "selenite")
+      );
+      for (const game of candidates) {
         const key = normalizedTitle(game.title);
         if (!key || isExcludedGameTitle(game.title) || seen.has(key)) continue;
         seen.add(key);
@@ -716,12 +790,15 @@
 
     async function updateHostStatus() {
       const gnMathGame = games.find(game => game.source.id === "gnMath");
+      const seleniteGame = games.find(game => game.source.id === "selenite");
       const hostTargets = [
         HOSTS.steakoffline,
         gnMathGame ? gameUrl(gnMathGame.source, gnMathGame.path) : randomWildcardGameUrl(HOSTS.gnMathWildcardPattern, "GN Math host check"),
         gnMathGame ? gnMathGame.staticMirrors[0] : HOSTS.gnMathSite,
         gnMathGame ? gnMathGame.cdnMirrorUrl : HOSTS.gnMathCatalog,
-        HOSTS.gnMathPractice
+        HOSTS.gnMathPractice,
+        seleniteGame ? gameUrl(seleniteGame.source, seleniteGame.path) : randomWildcardGameUrl(HOSTS.seleniteWildcardPattern, "Selenite host check"),
+        seleniteGame?.coverUrl || HOSTS.seleniteCatalog
       ];
       sourceDetails.textContent = "Checking hosts…";
       const results = await Promise.all(hostTargets.map(checkHostAvailable));
@@ -808,9 +885,25 @@
       games = uniqueGames(groups);
       updateSourceFilterCounts();
       render();
+      let quickLaunchError = "";
+      const parameters = new URLSearchParams(window.location.search);
+      if (parameters.has("go")) {
+        const requestedName = parameters.get("go") || "";
+        const game = games.find(item => normalizedTitle(item.title) === normalizedTitle(requestedName));
+        if (game) {
+          quickLaunchMode = true;
+          launchGame(game);
+        } else {
+          quickLaunchError = requestedName
+            ? `No game matches "${requestedName}".`
+            : "Add a game name after ?go=.";
+          status.textContent = quickLaunchError;
+        }
+      }
       loadSteakofflineCovers()
         .then(coverCount => {
           if (coverCount) render();
+          if (quickLaunchError) status.textContent = quickLaunchError;
         })
         .catch(error => console.warn("Steakoffline cover images could not be loaded.", error));
       updateHostStatus();
@@ -822,7 +915,7 @@
     document.querySelector("#back-button").addEventListener("click", closeGame);
     fullscreenButton.addEventListener("click", toggleFullscreen);
     document.addEventListener("fullscreenchange", () => {
-      const isFullscreen = document.fullscreenElement === gameFrame;
+      const isFullscreen = document.fullscreenElement === gameStage;
       fullscreenButton.textContent = isFullscreen ? "⛶ Exit Fullscreen" : "⛶ Fullscreen";
       fullscreenButton.setAttribute("aria-label", isFullscreen ? "Exit fullscreen" : "Enter fullscreen");
     });
